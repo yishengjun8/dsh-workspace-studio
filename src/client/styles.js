@@ -185,7 +185,13 @@ html[data-platform='darwin'][data-fullscreen]{--dsh-frame-overlay-top:20px}
    pseudo-elements at all (verified). With the ruler off, the bar is harness default again. */
 .dsh-ws-preview[data-diff-ruler='on'] .dsh-ws-editor-host .cm-scroller::-webkit-scrollbar-thumb:vertical:hover{box-shadow:inset 0 0 0 1px var(--dsw-alias-state-business-primary)}
 .dsh-ws-preview[data-diff-ruler='on'][data-diff-ruler-thumb='full'] ::-webkit-scrollbar-thumb:vertical{border-width:0}
-.dsh-ws-editor-host .cm-scroller::-webkit-scrollbar-track:vertical{background-image:var(--dsh-ws-ruler-ticks,none),var(--dsh-ws-ruler-bands,none);background-repeat:no-repeat;background-position:center top;background-size:var(--dsh-ws-ruler-w,8px) 100%,var(--dsh-ws-ruler-w,8px) 100%}
+/* Side rails: a change sitting exactly at the viewport's scroll position is covered by the
+   slider's minimum length, and the inset width equals the slim slider's 8px fill — so the
+   same two gradients are painted again as 2px rails inside the slider's transparent 3px
+   border margins, keeping every mark visible beside the slider. Scoped to the switch: with
+   the ruler off the track stays an untouched harness bar (the marks used to survive a toggle
+   while only the width reverted). */
+.dsh-ws-preview[data-diff-ruler='on'] .dsh-ws-editor-host .cm-scroller::-webkit-scrollbar-track:vertical{background-image:var(--dsh-ws-ruler-ticks,none),var(--dsh-ws-ruler-bands,none),var(--dsh-ws-ruler-ticks,none),var(--dsh-ws-ruler-bands,none),var(--dsh-ws-ruler-ticks,none),var(--dsh-ws-ruler-bands,none);background-repeat:no-repeat;background-position:left top,left top,right top,right top,center top,center top;background-size:2px 100%,2px 100%,2px 100%,2px 100%,var(--dsh-ws-ruler-w,8px) 100%,var(--dsh-ws-ruler-w,8px) 100%}
 /* Fold arrows: one vector chevron per foldable line, replacing CodeMirror's ⌄ / › text glyphs
    (font-dependent metrics, no rotation, no hover affordance). */
 .dsh-ws-editor-host .cm-foldGutter{width:15px}
