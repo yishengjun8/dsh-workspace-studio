@@ -1,8 +1,10 @@
 /* Settings card: console-command file permissions.
  *
  * The card edits HOST-side settings (not the plugin's localStorage settings store): the pre-execute
- * gate runs in the Host and needs the same answer on both ends, including after a restart. The model
- * picker is a separate, independent configuration from the mind-map summary model.
+ * gate runs in the Host and needs the same answer on both ends, including after a restart. The first
+ * switch is the default for NEW scopes only (new sessions / mind maps); an explicit pause or resume
+ * on the permission page always wins, and the deployment kill switch stays in the plugin config.
+ * The model picker is a separate, independent configuration from the mind-map summary model.
  */
 import { createElement as h, useState } from 'react'
 import { translate } from '../locale/index.js'
@@ -78,7 +80,7 @@ export function CommandPermissionCard() {
     return h(Card, {
       id: 'permissions',
       title: translate('settings.group.permissions'),
-      notes: ['settings.notes.permissions.1', 'settings.notes.permissions.2', 'settings.notes.permissions.3'],
+      notes: ['settings.notes.permissions.1', 'settings.notes.permissions.2', 'settings.notes.permissions.3', 'settings.notes.permissions.4'],
     },
     h(Row, {
       label: translate('settings.permissions.loading'),
@@ -100,17 +102,20 @@ export function CommandPermissionCard() {
   return h(Card, {
     id: 'permissions',
     title: translate('settings.group.permissions'),
-    notes: ['settings.notes.permissions.1', 'settings.notes.permissions.2', 'settings.notes.permissions.3'],
+    notes: ['settings.notes.permissions.1', 'settings.notes.permissions.2', 'settings.notes.permissions.3', 'settings.notes.permissions.4'],
   },
   h(SwitchRow, {
-    label: translate('settings.permissions.enabled'),
-    hint: translate('settings.permissions.enabled.desc'),
-    checked: settings.enabled === true,
-    onChange: value => { void update({ enabled: value }, 'enabled') },
+    label: translate('settings.permissions.interceptNewScopes'),
+    hint: translate('settings.permissions.interceptNewScopes.desc'),
+    checked: settings.interceptNewScopes === true,
+    onChange: value => { void update({ interceptNewScopes: value }, 'interceptNewScopes') },
     resetTitle: translate('settings.resetDefault'),
-    onReset: () => { void update({ enabled: true }, 'enabled') },
-    custom: settings.enabled !== true,
+    onReset: () => { void update({ interceptNewScopes: false }, 'interceptNewScopes') },
+    custom: settings.interceptNewScopes === true,
   }),
+  config.value?.deploymentEnabled === false
+    ? h('p', { className: 'dsh-ws-row-note' }, translate('settings.permissions.deploymentDisabled'))
+    : null,
   h(SwitchRow, {
     label: translate('settings.permissions.scriptAnalysis'),
     hint: translate('settings.permissions.scriptAnalysis.desc'),

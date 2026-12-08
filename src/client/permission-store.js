@@ -222,9 +222,10 @@ export async function revokePermission(sessionId, path) {
   return result
 }
 
-/* Pause / resume interception for ONE scope (manual, persisted by the Host, no timer). Pausing also
-   releases the scope's waiting requests on the Host, so the shared pending queue is refreshed too —
-   the global prompt must not keep showing a request that has already resolved. */
+/* Pause / resume interception for ONE scope (manual, persisted by the Host, no timer). An explicit
+   resume overrides the new-scope default and is what the permission page's "resume" button writes;
+   pausing also releases the scope's waiting requests on the Host, so the shared pending queue is
+   refreshed too — the global prompt must not keep showing a request that has already resolved. */
 export async function pausePermissions(sessionId) {
   const result = await postPermissionAction({ action: 'pause', sessionId: String(sessionId ?? '') })
   await refreshPermissionSnapshot(sessionId)

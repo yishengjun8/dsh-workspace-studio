@@ -80,8 +80,9 @@ export const Config = z.object({
      probes. A missing executable or a timeout degrades inside the payload (the UI says so);
      nothing here ever writes to the repository or reaches the network. */
   enableVcsStatus: z.boolean().default(true),
-  /* Deployment-level kill switch for the console file-permission gate. The user-level switch lives in
-     permissions/cache.json; both must be true for the gate to fire. */
+  /* Deployment-level kill switch for the console file-permission gate. The user-level default for
+     NEW scopes plus the explicit per-scope pause / resume state live in permissions/cache.json
+     (`interceptNewScopes` / `pausedAt` / `resumedAt`). */
   enableCommandPermissions: z.boolean().default(true),
   /* Chat auto-generation: when on, the music_compose tool and its short system-prompt guidance are
      registered. Turning it off leaves the read/edit tools and the whole workshop UI untouched. */

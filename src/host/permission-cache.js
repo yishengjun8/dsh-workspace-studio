@@ -45,7 +45,9 @@ export function permissionCachePath() {
 
 export function defaultPermissionSettings() {
   return {
-    enabled: true,
+    /* Default for scopes that have never been resumed or paused: interception is OFF, so a new
+       session / mind map does not pay for analysis until the user resumes it on the permission page. */
+    interceptNewScopes: false,
     scriptAnalysis: true,
     aiAnalysis: true,
     model: null,
@@ -78,7 +80,7 @@ function normalizeSettings(value) {
     : null
   const depth = Number.isSafeInteger(value.maxDepth) ? Math.max(1, Math.min(MAX_SCRIPT_DEPTH, value.maxDepth)) : DEFAULT_MAX_SCRIPT_DEPTH
   return {
-    enabled: value.enabled !== false,
+    interceptNewScopes: value.interceptNewScopes === true,
     scriptAnalysis: value.scriptAnalysis !== false,
     aiAnalysis: value.aiAnalysis !== false,
     model,
@@ -138,10 +140,12 @@ function normalizeScope(key, value) {
     if (row !== null) history.push(row)
     if (history.length >= MAX_PERMISSION_HISTORY) break
   }
-  /* A scope with nothing but a pause still matters: dropping it would silently un-pause the scope
-     on the next load, so the record survives while `pausedAt` is set. */
+  /* A scope with nothing but an explicit pause or an explicit resume still matters: dropping it
+     would silently fall back to the new-scope default on the next load, so the record survives
+     while either timestamp is set. */
   const pausedAt = Number.isFinite(value.pausedAt) && value.pausedAt > 0 ? Math.floor(value.pausedAt) : 0
-  if (grants.length === 0 && history.length === 0 && pausedAt === 0) return null
+  const resumedAt = Number.isFinite(value.resumedAt) && value.resumedAt > 0 ? Math.floor(value.resumedAt) : 0
+  if (grants.length === 0 && history.length === 0 && pausedAt === 0 && resumedAt === 0) return null
   return {
     kind,
     sessionId,
@@ -150,6 +154,7 @@ function normalizeScope(key, value) {
     grants,
     history,
     pausedAt,
+    resumedAt,
     updatedAt: Number.isFinite(value.updatedAt) && value.updatedAt > 0 ? Math.floor(value.updatedAt) : 0,
   }
 }

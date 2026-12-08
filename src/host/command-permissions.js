@@ -169,11 +169,13 @@ function decodeScriptText(buffer, extension) {
   return iconv.decode(buffer, 'latin1')
 }
 
-/** A scope pause is the Host-side answer to "stop asking about file writes here for now". It is
- *  manual (no timer), persisted in the cache, and stays in force across a dsh restart until the
- *  permission page resumes interception. */
-function scopePaused(scope) {
-  return Number(scope?.pausedAt) > 0
+/** Effective pause for one scope. An explicit pause / resume recorded on the scope always wins;
+ *  otherwise the default for new scopes decides (interception is off by default). The state is
+ *  manual, persisted in the cache, and never expires on a timer. */
+function effectivePaused(stored, settings) {
+  if (Number(stored?.pausedAt) > 0) return true
+  if (Number(stored?.resumedAt) > 0) return false
+  return settings?.interceptNewScopes !== true
 }
 
 /** Create the Host-side permission gate and its API-facing state. */
@@ -269,6 +271,7 @@ export function createCommandPermissions(ctx, config, queues) {
         grants: [],
         history: [],
         pausedAt: 0,
+        resumedAt: 0,
         updatedAt: 0,
       }
       cache.scopes[key] = scope
@@ -846,8 +849,9 @@ export function createCommandPermissions(ctx, config, queues) {
   async function authorize({ tool, command, cwd, sessionId, signal }) {
     const scope = await resolveScope(sessionId)
     /* Paused scope: the gate is off for this scope only, and the command must not pay for the
-       static/AI analysis it would only then skip. */
-    if (scopePaused(cache.scopes[scopeKeyFor(scope)])) return { allow: true }
+       static/AI analysis it would only then skip. A scope inherits the new-scope default until it
+       records an explicit pause or resume. */
+    if (effectivePaused(cache.scopes[scopeKeyFor(scope)], cache.settings)) return { allow: true }
     const analysis = await analyzeForGate({ command, cwd, sessionId })
     if (analysis.targets.length === 0 && analysis.opaque !== true) return { allow: true }
     const dangerous = dangerousTargets(analysis.targets)
@@ -868,8 +872,9 @@ export function createCommandPermissions(ctx, config, queues) {
     const uncovered = uncoveredTargets(scope, analysis.targets)
     if (uncovered.length === 0) return { allow: true }
     /* The pause may have landed while the analysis was running: re-read the stored record so the
-       command is not parked in a queue nobody is watching. */
-    if (scopePaused(cache.scopes[scopeKeyFor(scope)])) return { allow: true }
+       command is not parked in a queue nobody is watching. The same re-read also covers the
+       default switch turning off during analysis. */
+    if (effectivePaused(cache.scopes[scopeKeyFor(scope)], cache.settings)) return { allow: true }
     const decision = await createPending({
       tool,
       command,
@@ -897,7 +902,7 @@ export function createCommandPermissions(ctx, config, queues) {
       if (session === undefined || session === null || typeof session.id !== 'string' || session.id === '') return next()
       try {
         await ensureLoaded()
-        if (config.enableCommandPermissions === false || cache.settings.enabled !== true) return next()
+        if (config.enableCommandPermissions === false) return next()
         const sessionCwd = typeof session.header?.cwd === 'string' && session.header.cwd !== '' ? session.header.cwd : process.cwd()
         let cwd = sessionCwd
         if (typeof args?.workdir === 'string' && args.workdir !== '') {
@@ -933,14 +938,21 @@ export function createCommandPermissions(ctx, config, queues) {
     const scope = await resolveScope(String(sessionId))
     const stored = cache.scopes[scopeKeyFor(scope)]
     const scopePending = [...pending.values()].filter(request => request.scope.key === scope.key).map(publicPending)
+    const paused = effectivePaused(stored, cache.settings)
+    const explicitPause = Number(stored?.pausedAt) > 0
     return {
       scope,
       grants: Array.isArray(stored?.grants) ? stored.grants.map(publicGrant) : [],
       history: Array.isArray(stored?.history) ? stored.history.map(publicHistory) : [],
       pending: scopePending,
-      enabled: cache.settings.enabled === true,
-      paused: scopePaused(stored),
-      pausedAt: Number.isFinite(stored?.pausedAt) && stored.pausedAt > 0 ? stored.pausedAt : 0,
+      interceptNewScopes: cache.settings.interceptNewScopes === true,
+      deploymentEnabled: config.enableCommandPermissions !== false,
+      paused,
+      /* True when the state comes from the new-scope default rather than from a manual pause; the
+         page uses it to explain why interception is off and why "resume" is the only action. */
+      pausedByDefault: paused && !explicitPause,
+      pausedAt: explicitPause ? stored.pausedAt : 0,
+      resumedAt: Number(stored?.resumedAt) > 0 ? stored.resumedAt : 0,
       saveError,
       cachePath: permissionCachePath(),
     }
@@ -953,7 +965,12 @@ export function createCommandPermissions(ctx, config, queues) {
 
   async function getConfig() {
     await ensureLoaded()
-    return { settings: { ...cache.settings }, saveError, cachePath: permissionCachePath() }
+    return {
+      settings: { ...cache.settings },
+      deploymentEnabled: config.enableCommandPermissions !== false,
+      saveError,
+      cachePath: permissionCachePath(),
+    }
   }
 
   async function saveConfig(payload) {
@@ -961,7 +978,7 @@ export function createCommandPermissions(ctx, config, queues) {
     if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) throw new HttpError(400, 'invalid-permission-config', '权限设置必须是对象')
     const previous = { ...cache.settings }
     const next = { ...cache.settings }
-    for (const key of ['enabled', 'scriptAnalysis', 'aiAnalysis', 'aiCache']) {
+    for (const key of ['interceptNewScopes', 'scriptAnalysis', 'aiAnalysis', 'aiCache']) {
       if (payload[key] === undefined) continue
       if (typeof payload[key] !== 'boolean') throw new HttpError(400, 'invalid-permission-config', `${key} 必须是布尔值`)
       next[key] = payload[key]
@@ -989,6 +1006,16 @@ export function createCommandPermissions(ctx, config, queues) {
     } catch (error) {
       cache.settings = previous
       throw new HttpError(500, 'permission-save-failed', `保存权限设置失败：${messageOf(error)}`)
+    }
+    /* Turning the default OFF is a scope-wide pause for every scope without an explicit resume:
+       release their waiting commands exactly like the manual pause button, so the page cannot show
+       "default paused" while a command waits for permission. Scopes explicitly resumed keep their
+       request (the default never overrides an explicit state). */
+    if (previous.interceptNewScopes === true && next.interceptNewScopes === false) {
+      for (const request of [...pending.values()]) {
+        if (!effectivePaused(cache.scopes[request.scope.key], cache.settings)) continue
+        await finishPending(request, { allow: true, outcome: 'paused' })
+      }
     }
     return getConfig()
   }
@@ -1035,23 +1062,25 @@ export function createCommandPermissions(ctx, config, queues) {
       return { ok: true }
     }
     /* Pause / resume interception for ONE scope. Manual only: nothing schedules a resume, and the
-       state lives in the cache so a dsh restart does not silently re-enable the gate. */
+       state lives in the cache so a dsh restart does not silently re-enable the gate. An explicit
+       resume is recorded even when the scope is currently paused only by the new-scope default;
+       without `resumedAt` the next load would fall back to that default. */
     if (action === 'pause' || action === 'resume') {
       const sessionId = String(payload.sessionId ?? '')
       if (sessionId === '') throw new HttpError(400, 'invalid-permission-action', '暂停或恢复拦截必须提供 sessionId')
       const scope = await resolveScope(sessionId)
       const stored = ensureScope(scope)
       if (action === 'resume') {
-        if (stored.pausedAt !== 0) {
-          stored.pausedAt = 0
-          stored.updatedAt = Date.now()
-          await persistQuiet()
-        }
+        stored.pausedAt = 0
+        stored.resumedAt = Date.now()
+        stored.updatedAt = stored.resumedAt
+        await persistQuiet()
         return snapshot(sessionId)
       }
       if (stored.pausedAt === 0) {
         stored.pausedAt = Date.now()
-        stored.updatedAt = Date.now()
+        stored.resumedAt = 0
+        stored.updatedAt = stored.pausedAt
         /* Persist BEFORE releasing waiters: the page must never show a pause that a failed write
            would silently turn back into interception after a restart. A failed write still applies
            the pause in memory and surfaces through saveError, like every other cache write. */

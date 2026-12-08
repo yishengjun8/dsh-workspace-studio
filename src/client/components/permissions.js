@@ -4,7 +4,9 @@
  * rendered by AppFrame at the root so a command blocked in any Session is visible from any tab.
  *
  * Both surfaces are Host-driven: permission-store.js only mirrors the last answer. Grants, pending
- * requests, history and settings live in permissions/cache.json and survive a dsh restart.
+ * requests, history, settings and per-scope interception state live in permissions/cache.json and
+ * survive a dsh restart. New scopes are paused by default; "resume" records an explicit override
+ * for this scope only.
  */
 import { createElement as h, Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { translate } from '../locale/index.js'
@@ -321,10 +323,13 @@ export function PermissionPage({ sessionId, sessionTitle }) {
   }
 
   const saveFailed = typeof snapshot.saveError === 'string' && snapshot.saveError !== ''
-  /* Per-scope pause: manual, Host-persisted, and independent of the global switch. The banner and
-     the toggle button are the only places the state is visible, so both stay on screen while it
-     is off — silent interception is exactly what this button must never look like. */
+  /* Per-scope interception is an explicit override of the new-scope default. The banner and the
+     toggle button are the only places the state is visible, so both stay on screen while it is
+     off — silent interception is exactly what this button must never look like. */
   const paused = snapshot.paused === true
+  const pausedByDefault = paused && snapshot.pausedByDefault === true
+  const deploymentOff = snapshot.deploymentEnabled === false
+  const resumedHere = !paused && Number(snapshot.resumedAt) > 0 && snapshot.interceptNewScopes === false
   const historySection = h('div', { className: 'dsh-ws-perm-history' },
     h('button', {
       'aria-expanded': historyOpen,
@@ -360,17 +365,26 @@ export function PermissionPage({ sessionId, sessionTitle }) {
           type: 'button',
         }, h(IconRefresh))),
       h('p', { className: 'dsh-ws-perm-desc' }, translate('permissions.desc')),
-      snapshot.enabled === false ? h('p', { className: 'dsh-ws-perm-paused' }, translate('permissions.paused')) : null,
-      paused
+      deploymentOff
+        ? h('p', { className: 'dsh-ws-perm-paused' }, translate('permissions.deploymentDisabled'))
+        : null,
+      paused && !deploymentOff
         ? h('div', { className: 'dsh-ws-perm-scope-paused' },
           h('span', { 'aria-hidden': true, className: 'dsh-ws-perm-scope-paused-icon' }, '⏸'),
           h('div', { className: 'dsh-ws-perm-scope-paused-main' },
-            h('strong', null, translate('permissions.scopePaused.title')),
-            h('p', null, translate('permissions.scopePaused.body', { scope: scopeLabel })),
+            h('strong', null, translate(pausedByDefault ? 'permissions.scopePaused.defaultTitle' : 'permissions.scopePaused.title')),
+            h('p', null, pausedByDefault
+              ? translate('permissions.scopePaused.defaultBody', { scope: scopeLabel })
+              : translate('permissions.scopePaused.body', { scope: scopeLabel })),
             h('p', { className: 'dsh-ws-perm-scope-paused-since' },
-              snapshot.pausedAt > 0
-                ? translate('permissions.scopePaused.since', { time: clockOf(snapshot.pausedAt) })
-                : translate('permissions.scopePaused.persisted'))))
+              pausedByDefault
+                ? translate('permissions.scopePaused.defaultPersisted')
+                : (snapshot.pausedAt > 0
+                  ? translate('permissions.scopePaused.since', { time: clockOf(snapshot.pausedAt) })
+                  : translate('permissions.scopePaused.persisted')))))
+        : null,
+      resumedHere && !deploymentOff
+        ? h('p', { className: 'dsh-ws-perm-lifetime' }, translate('permissions.resumedNote'))
         : null,
       h('div', { className: 'dsh-ws-perm-summary' },
         h('span', null, translate('permissions.summary', { folders: String(folderGrants.length), files: String(fileGrants.length) })),
@@ -378,12 +392,12 @@ export function PermissionPage({ sessionId, sessionTitle }) {
           'aria-pressed': paused,
           className: 'dsh-ws-perm-pause',
           'data-paused': paused || undefined,
-          disabled: pausing || snapshot.enabled === false,
+          disabled: pausing || deploymentOff,
           onClick: () => {
             if (paused) { void resume() } else { setConfirmPause(true) }
           },
-          title: snapshot.enabled === false
-            ? translate('permissions.pause.disabled')
+          title: deploymentOff
+            ? translate('permissions.deploymentDisabledShort')
             : paused ? translate('permissions.resume.title') : translate('permissions.pause.title'),
           type: 'button',
         }, paused ? translate('permissions.resume.action') : translate('permissions.pause.action')),

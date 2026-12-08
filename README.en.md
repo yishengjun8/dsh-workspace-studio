@@ -23,7 +23,7 @@ The preview pane sits left of the chat by default and can move to the right in s
 | 📑 **Preview tabs** | Per-session restore, pin, drag to reorder, **split into top and bottom panes**; dedicated renderers for Markdown / HTML / images / PDF / Office. |
 | ✏️ **Edit on open** | CodeMirror 6, 14 encodings, staging drafts, three-way merge on save; diff marks plus a scrollbar change ruler, and **never a silent overwrite**. |
 | 🏃 **Run console** | Run scripts and `.exe` files in the lower half of the preview with live stdout / stderr; interpreters are configurable per file or per extension. |
-| 🛡️ **Command file permissions** | Analyze which files an Agent `bash` / `pwsh` command will write before it runs; prompt for unrecorded targets, persist grants, and pause per scope. |
+| 🛡️ **Command file permissions** | Analyze which files an Agent `bash` / `pwsh` command will write before it runs; prompt for unrecorded targets, persist grants. **New sessions / mind maps are paused by default**; resume a scope on its File modification permissions page. |
 | 🧭 **Conversation branch map** | Fork at any turn, click to switch, watch streaming turns, use optional AI summaries, and fold cards — while the chat stays open. |
 | 🎼 **AI Music Workshop** | 12 VCSL instruments, multi-track arrangement, piano roll and 16-step drums, AI composition, chat collaboration, chat auto-generation, and WAV / MIDI export. |
 | 🎯 **Editor context** | Inject the open file, selected code, or score state into the conversation; collapse it to a one-line chip and keep titles clean. |
@@ -102,11 +102,15 @@ Everything lives under **Harness Settings → Workspace Settings**:
 | Preview side, base font size, row height, auto-sync | Browsing & preview |
 | File icon colors, syntax highlight presets | Icon & highlight colors |
 | Git / SVN display, diff marks, scrollbar ruler | Version control |
-| Agent command file gate and AI fallback | Command file permissions |
+| Agent command file gate and AI fallback; whether new sessions / mind maps intercept by default | Command file permissions |
 | Mind map colors, links, AI summaries | Mind map |
 | Per-extension interpreters, file-level overrides | Custom interpreters |
 | Music save directory, 100% zoom baselines | Music workshop |
 | Plugin updates, Token stats | Maintenance & stats |
+
+### Default state of command file permissions
+
+Command file permissions are **paused by default**: a newly opened session or mind map does not analyze or prompt before writing files. To enable one scope, right-click the preview tab strip (or a tab) → **File modification permissions** → **Resume interception**; the state is saved in the Host cache and survives a page refresh and a dsh restart. The **Intercept new sessions / mind maps by default** switch in Settings only sets the default for new scopes; the deployment-level `enableCommandPermissions` remains the master switch.
 
 ### Common configuration
 
@@ -129,7 +133,7 @@ Most deployment knobs live in the plugin row of `cordis.patch.yml`; the full sch
 - **Write protection**: a save must carry the `If-Match` revision it read; conflicts never overwrite. Files are written through a same-directory temp file and an atomic rename, preserving permissions where possible.
 - **Read-only version control**: only `git status` / `svn status` and `git show` / `svn cat`; no staging, commits, network access, or `index.lock` writes.
 - **The run console is not a sandbox**: it executes the file you choose with your user rights. The first run asks for confirmation, and Stop terminates the whole process tree.
-- **Command file permissions are an execution-time prompt, not a sandbox**: scripts, variable expansion, or aliases can still write outside the recorded paths; hard isolation still comes from Harness's sandbox / approval presets.
+- **Command file permissions are an execution-time prompt, not a sandbox**: new sessions / mind maps are paused by default; after **Resume interception**, commands are checked against recorded locations before they run. Scripts, variable expansion, or aliases can still write outside the recorded paths; hard isolation still comes from Harness's sandbox / approval presets.
 - **HTML preview tokens** are short-lived and read-only (30 minutes) and only serve the document's own workspace; the route is not a general file API.
 
 ## 🖥️ Web and Desktop
