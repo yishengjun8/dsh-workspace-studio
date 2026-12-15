@@ -99,8 +99,8 @@ export function usePreviewScrollbar({ previewTabsRef, previewScrollbarRef, previ
     const target = tabScrollPathRef.current ?? activePath
     if (strip === null || target === null) return
     let tabNode = null
-    for (const child of strip.children) {
-      if (child instanceof HTMLElement && child.classList.contains('dsh-ws-preview-tab') && child.dataset.path === target) {
+    for (const child of strip.querySelectorAll('.dsh-ws-preview-tab')) {
+      if (child instanceof HTMLElement && child.dataset.path === target) {
         tabNode = child
         break
       }
@@ -110,18 +110,19 @@ export function usePreviewScrollbar({ previewTabsRef, previewScrollbarRef, previ
       if (tabScrollPathRef.current === target) tabScrollPathRef.current = null
       return
     }
+    tabScrollPathRef.current = null
+    /* A fixed slot is sticky and always visible; the scrollable area starts at its right edge. */
+    if (tabNode.closest('.dsh-ws-preview-tabs-fixed') !== null) return
     const stripRect = strip.getBoundingClientRect()
+    const fixed = strip.querySelector('.dsh-ws-preview-tabs-fixed')
+    const visibleLeft = fixed === null ? stripRect.left : fixed.getBoundingClientRect().right
     const nodeRect = tabNode.getBoundingClientRect()
-    if (nodeRect.left >= stripRect.left - 1 && nodeRect.right <= stripRect.right + 1) {
-      tabScrollPathRef.current = null
-      return
-    }
-    const delta = nodeRect.left < stripRect.left
-      ? nodeRect.left - stripRect.left
+    if (nodeRect.left >= visibleLeft - 1 && nodeRect.right <= stripRect.right + 1) return
+    const delta = nodeRect.left < visibleLeft
+      ? nodeRect.left - visibleLeft
       : nodeRect.right - stripRect.right
     strip.scrollTo({ left: strip.scrollLeft + delta, behavior: 'smooth' })
-    tabScrollPathRef.current = null
-  }, [activePath, pinScrollToken])
+  }, [activePath, pinScrollToken, tabsLength])
   // Wheel over the overflowing strip scrolls it horizontally; a non-passive listener lets us prevent the default page scroll.
   useEffect(() => {
     const strip = previewTabsRef.current

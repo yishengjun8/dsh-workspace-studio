@@ -4,7 +4,7 @@ import { clampFontPercent, CONFLICT_FONT_SIZE_DEFAULT, CONFLICT_FONT_SIZE_MAX, C
 import { translate } from '../../locale/index.js'
 import { clamp, diffColorVars, fileLabel, formatBytes, readOnlyReason, vcsStatusColorVars } from '../../format.js'
 import { copyText, defaultEntryName, entryNameError, entryPath, joinAbsolutePath, parentPath, pathBaseName, rewriteDirectoryMap, rewritePathMap, rewritePathSet, rewriteRelativePath, selectedLevelPath } from '../../paths.js'
-import { ancestorDirectoryPaths, dropIndexFromEvent, entryFromPreviewTab, isMindmapTab, isMusicTab, isPermissionTab, isPlanTab, isReviewTab, isSyntheticTab, isTemporaryTab, hasTabPath, isUnpersistedTab, mindmapRootIdOfTab, mindmapTabPath, musicTabPath, normalizePreviewSession, openPermanentTab, openPreviewTab, orderPinnedFirst, paneOfTab, patchTab, permissionTabPath, planAddressOfTab, planTabPath, PREVIEW_PANE_BOTTOM, PREVIEW_PANE_TOP, promoteTemporaryTab, reviewAddressOfTab, reviewTabPath, rewritePreviewTabs, serializePreviewSession, tabsOfPane } from '../../preview-tabs.js'
+import { ancestorDirectoryPaths, dropIndexFromEvent, entryFromPreviewTab, isFixedSlotTab, isMindmapTab, isMusicTab, isPermissionTab, isPlanTab, isReviewTab, isSyntheticTab, isTemporaryTab, hasTabPath, isUnpersistedTab, mindmapRootIdOfTab, mindmapTabPath, musicTabPath, normalizePreviewSession, openPermanentTab, openPreviewTab, orderFixedSlotsFirst, paneOfTab, patchTab, permissionTabPath, planAddressOfTab, planTabPath, PREVIEW_PANE_BOTTOM, PREVIEW_PANE_TOP, promoteTemporaryTab, reviewAddressOfTab, reviewTabPath, rewritePreviewTabs, serializePreviewSession, tabsOfPane } from '../../preview-tabs.js'
 import { registerPreviewFontReset } from '../../preview-font.js'
 import { IconNewFile, IconNewFolder, IconRefresh, IconSearch } from '../../icons.js'
 import { encodingLabel, fetchEncodings, hostAbsoluteHref, openFileExternal, pollMusicJobRequest, rawFileUrl, requestFsOperation, revealInExplorer, uploadExternalFile, WorkspaceApiError } from '../../api.js'
@@ -81,12 +81,12 @@ function fileTabFromEntry(entry, temporary, pane = PREVIEW_PANE_TOP) {
 }
 
 /* The flat tab array is the runtime source of truth; this keeps its pane blocks contiguous and
-   pinned-first inside each pane, so every strip render and every persisted group is canonical.
-   It runs on every tab update (the setTabs wrapper), making move/pin/unpin order-independent. */
+   fixed-first, then pinned-first inside each pane, so every strip render and every persisted group
+   is canonical. It runs on every tab update (the setTabs wrapper), making move/pin/unpin order-independent. */
 function orderTabLayout(tabs) {
   const list = Array.isArray(tabs) ? tabs : []
-  const top = orderPinnedFirst(list.filter(tab => paneOfTab(tab) === PREVIEW_PANE_TOP))
-  const bottom = orderPinnedFirst(list.filter(tab => paneOfTab(tab) === PREVIEW_PANE_BOTTOM))
+  const top = orderFixedSlotsFirst(list.filter(tab => paneOfTab(tab) === PREVIEW_PANE_TOP))
+  const bottom = orderFixedSlotsFirst(list.filter(tab => paneOfTab(tab) === PREVIEW_PANE_BOTTOM))
   return [...top, ...bottom]
 }
 
@@ -130,8 +130,8 @@ export function WorkspaceExplorer({
   const [directories, setDirectories] = useState(() => new Map())
   const [expanded, setExpanded] = useState(() => new Set(['', ...(initialPreviewSession.expanded ?? [])]))
   /* `tabs` stays the flat runtime list; every write goes through the wrapper so the pane blocks
-     stay grouped and pinned-first inside each pane (orderTabLayout). */
-  const [tabs, setTabsState] = useState(() => initialPreviewSession.tabs)
+     stay grouped and fixed-first, then pinned-first inside each pane (orderTabLayout). */
+  const [tabs, setTabsState] = useState(() => orderTabLayout(initialPreviewSession.tabs))
   const setTabs = useCallback((updater) => {
     setTabsState(current => orderTabLayout(typeof updater === 'function' ? updater(current) : updater))
   }, [])
@@ -1811,8 +1811,9 @@ export function WorkspaceExplorer({
     const keep = current.find(tab => tab.path === keepPath)
     if (keep === undefined) return
     const pane = paneOfTab(keep)
-    /* "Close others" is scoped to the pane the tab lives in: the other pane keeps its tabs. */
-    const closing = tabsOfPane(current, pane).filter(tab => tab.path !== keepPath && !tab.pinned)
+    /* "Close others" is scoped to the pane the tab lives in: the other pane keeps its tabs,
+       and fixed capsules are never part of the closing set. */
+    const closing = tabsOfPane(current, pane).filter(tab => tab.path !== keepPath && !tab.pinned && !isFixedSlotTab(tab))
     if (closing.length === 0) return
     /* Same rule as closeTab: a dirty tab is close-guarded only while editable. */
     if (closing.some(tab => tab.saving || (tab.dirty && (tab.editing !== false || isMusicTab(tab))))) {
@@ -1840,15 +1841,19 @@ export function WorkspaceExplorer({
     syncSelectionAfterLayout(layout)
     if (!hasNoTreeRow(keep)) revealPath(entryFromPreviewTab(keep))
   }, [clearDraftFile, commitLayout, forgetPathRefs, revealPath, syncSelectionAfterLayout, updateTab])
-  /* The setTabs wrapper keeps the pinned block first inside the tab's own pane, so pinning and
-     unpinning only change the flag. */
+  /* The setTabs wrapper keeps fixed slots before the pinned block inside the tab's own pane;
+     fixed capsules do not participate in pinning, so only ordinary tabs change the flag. */
   const pinTab = useCallback((path) => {
+    const target = tabsRef.current.find(tab => tab.path === path)
+    if (target === undefined || isFixedSlotTab(target)) return
     setTabs(current => current.map(tab => tab.path === path && tab.pinned !== true
       ? { ...tab, pinned: true, /* Pinning makes it a real tab: the italic preview marker goes with it. */ temporary: false }
       : tab))
     scrollTabIntoView(path)
   }, [scrollTabIntoView])
   const unpinTab = useCallback((path) => {
+    const target = tabsRef.current.find(tab => tab.path === path)
+    if (target === undefined || isFixedSlotTab(target)) return
     setTabs(current => current.map(tab => tab.path === path && tab.pinned === true ? { ...tab, pinned: false } : tab))
     scrollTabIntoView(path)
   }, [scrollTabIntoView])
@@ -1859,19 +1864,22 @@ export function WorkspaceExplorer({
     setDropZone(false)
     setDropBodyPane(null)
   }, [])
-  /* Clamp the insertion point to the dragged tab's own partition inside ITS pane (pinned: inside
-     the pinned block; unpinned: at or after the first unpinned slot), matching the drop indicator. */
+  /* Clamp the insertion point to the dragged tab's own partition inside ITS pane (fixed slots
+     first, pinned files after them, unpinned files last), matching the drop indicator. */
   const clampDropIndexForPane = useCallback((pane, rawIndex) => {
     if (draggingPath === null || !Number.isInteger(rawIndex)) return rawIndex
-    const list = tabsOfPane(tabsRef.current, pane)
+    const current = tabsRef.current
+    const list = tabsOfPane(current, pane)
     const from = list.findIndex(tab => tab.path === draggingPath)
     if (from < 0) return rawIndex
-    const draggedPinned = list[from]?.pinned === true
+    const fixedCount = list.filter(isFixedSlotTab).length
     let pinnedCount = 0
     for (const tab of list) {
-      if (tab.path !== draggingPath && tab.pinned) pinnedCount += 1
+      if (tab.path !== draggingPath && !isFixedSlotTab(tab) && tab.pinned) pinnedCount += 1
     }
-    return draggedPinned ? Math.min(rawIndex, pinnedCount) : Math.max(rawIndex, pinnedCount)
+    return list[from]?.pinned === true
+      ? fixedCount + Math.min(Math.max(rawIndex - fixedCount, 0), pinnedCount)
+      : Math.max(rawIndex, fixedCount + pinnedCount)
   }, [draggingPath])
   const updateDropIndex = useCallback((pane, event) => {
     if (draggingPath === null) return
@@ -2860,6 +2868,7 @@ export function WorkspaceExplorer({
         canOpenExternally,
         canOpenPermissions: sessionId !== undefined && sessionId !== null && String(sessionId) !== '',
         canReload: tabMenuTarget !== undefined && !isSyntheticTab(tabMenuTarget) && !tabMenuTarget.external && tabMenuTarget.dirty !== true && tabMenuTarget.saving !== true,
+        canPin: tabMenuTarget !== undefined && !isFixedSlotTab(tabMenuTarget),
         canSplitDown: !splitOpen && tabMenuTarget !== undefined && tabsOfPane(tabs, paneOfTab(tabMenuTarget)).length >= 2,
         menuRef: tabMenuRef,
         onCloseOthers: () => { setTabContextMenu(undefined); closeOtherTabs(tabContextMenu.path) },
@@ -2870,7 +2879,12 @@ export function WorkspaceExplorer({
         onOpenPermissions: openPermissionsPage,
         onReload: () => { setTabContextMenu(undefined); reloadTab(tabContextMenu.path) },
         onSplitDown: splitOpen ? undefined : () => { setTabContextMenu(undefined); splitTab(tabContextMenu.path) },
-        onTogglePin: () => { setTabContextMenu(undefined); if (tabMenuTarget?.pinned) unpinTab(tabContextMenu.path); else pinTab(tabContextMenu.path) },
+        onTogglePin: () => {
+          setTabContextMenu(undefined)
+          if (tabMenuTarget === undefined || isFixedSlotTab(tabMenuTarget)) return
+          if (tabMenuTarget.pinned) unpinTab(tabContextMenu.path)
+          else pinTab(tabContextMenu.path)
+        },
         openLabel: openExternallyLabel,
         openTitle: openExternallyTitle,
         permissionCount: permissionPendingCount,
@@ -2896,9 +2910,6 @@ export function WorkspaceExplorer({
     ),
   )
 }
-
-
-
 
 
 

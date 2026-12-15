@@ -8,7 +8,7 @@
  * survive a dsh restart. New scopes are paused by default; "resume" records an explicit override
  * for this scope only.
  */
-import { createElement as h, Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { createElement as h, useCallback, useEffect, useMemo, useState } from 'react'
 import { translate } from '../locale/index.js'
 import { copyText } from '../paths.js'
 import { PanelState } from '../panel-state.js'
@@ -73,6 +73,34 @@ function IconCopy({ size = 10 }) {
   return h('svg', { 'aria-hidden': true, height: size, viewBox: '0 0 16 16', width: size },
     h('rect', { fill: 'none', height: 7.2, rx: 1.4, stroke: 'currentColor', strokeWidth: 1.3, width: 7.2, x: 5.2, y: 5.2 }),
     h('path', { d: 'M10.8 5.2V4.1c0-.7-.6-1.3-1.3-1.3H4.1c-.7 0-1.3.6-1.3 1.3v5.4c0 .7.6 1.3 1.3 1.3h1.1', fill: 'none', stroke: 'currentColor', strokeWidth: 1.3 }))
+}
+
+function IconPause({ size = 15 }) {
+  return h('svg', { 'aria-hidden': true, height: size, viewBox: '0 0 16 16', width: size },
+    h('rect', { fill: 'currentColor', height: 7.6, rx: 1, width: 2, x: 5, y: 4.2 }),
+    h('rect', { fill: 'currentColor', height: 7.6, rx: 1, width: 2, x: 9, y: 4.2 }))
+}
+
+function IconPlay({ size = 15 }) {
+  return h('svg', { 'aria-hidden': true, height: size, viewBox: '0 0 16 16', width: size },
+    h('path', { d: 'M5.8 3.7 12.3 8l-6.5 4.3V3.7Z', fill: 'currentColor' }))
+}
+
+function IconChevron({ size = 12 }) {
+  return h('svg', { 'aria-hidden': true, height: size, viewBox: '0 0 16 16', width: size },
+    h('path', { d: 'm6.2 3.8 4.2 4.2-4.2 4.2', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }))
+}
+
+function IconCheck({ size = 12 }) {
+  return h('svg', { 'aria-hidden': true, height: size, viewBox: '0 0 16 16', width: size },
+    h('path', { d: 'm3.4 8.4 2.8 2.8 6.4-6.6', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }))
+}
+
+function IconInfo({ size = 12 }) {
+  return h('svg', { 'aria-hidden': true, height: size, viewBox: '0 0 16 16', width: size },
+    h('circle', { cx: 8, cy: 8, fill: 'none', r: 5.8, stroke: 'currentColor', strokeWidth: 1.3 }),
+    h('path', { d: 'M8 7.2v4', fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeWidth: 1.4 }),
+    h('path', { d: 'M8 4.7v.2', fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeWidth: 1.6 }))
 }
 
 function splitPath(value) {
@@ -210,23 +238,23 @@ function GrantRow({ busy, grant, onRevoke }) {
   const { name } = splitPath(grant.path)
   const fullPath = grantPathLabel(grant.path)
   const folder = grant.kind === 'folder'
-  return h('div', { className: 'dsh-ws-perm-grant' },
-    h('div', { className: 'dsh-ws-perm-grant-main' },
-      h('span', { className: 'dsh-ws-perm-grant-icon', 'data-kind': folder ? 'folder' : 'file' }, folder ? h(IconFolder) : h(IconFile)),
-      h('span', { className: 'dsh-ws-perm-grant-name' },
-        h('strong', { title: grant.path }, name),
-        h('span', { title: grant.path }, fullPath)),
+  return h('article', { className: 'dsh-ws-perm-grant' },
+    h('div', { className: 'dsh-ws-perm-grant-row' },
+      h('span', { 'aria-hidden': true, className: 'dsh-ws-perm-grant-icon', 'data-kind': folder ? 'folder' : 'file' }, folder ? h(IconFolder) : h(IconFile)),
+      h('div', { className: 'dsh-ws-perm-grant-main' },
+        h('strong', { className: 'dsh-ws-perm-grant-name', title: grant.path }, name),
+        h('span', { className: 'dsh-ws-perm-grant-path', title: grant.path }, fullPath),
+        h('div', { className: 'dsh-ws-perm-grant-meta' },
+          ...(grant.operations ?? []).map(op => h('span', { className: 'dsh-ws-perm-chip', 'data-tone': operationTone(op), key: op }, translate(operationKey(op)))),
+          h('span', { className: 'dsh-ws-perm-grant-time' }, translate('permissions.grantedAt', { time: clockOf(grant.addedAt) })))),
       h('button', {
         'aria-label': translate('permissions.revoke.title', { path: grant.path }),
-        className: 'dsh-ws-perm-revoke',
+        className: 'dsh-ws-perm-grant-revoke',
         disabled: busy === true,
         onClick: () => onRevoke(grant),
         title: translate('permissions.revoke.title', { path: grant.path }),
         type: 'button',
-      }, '×')),
-    h('div', { className: 'dsh-ws-perm-grant-meta' },
-      ...(grant.operations ?? []).map(op => h('span', { className: 'dsh-ws-perm-op', 'data-tone': operationTone(op), key: op }, translate(operationKey(op)))),
-      h('span', { className: 'dsh-ws-perm-grant-time' }, translate('permissions.grantedAt', { time: clockOf(grant.addedAt) }))))
+      }, translate('permissions.revoke.action'))))
 }
 
 export function PermissionPage({ sessionId, sessionTitle }) {
@@ -337,118 +365,131 @@ export function PermissionPage({ sessionId, sessionTitle }) {
       onClick: () => setHistoryOpen(current => !current),
       type: 'button',
     },
-    h('span', { 'aria-hidden': true, className: 'dsh-ws-perm-history-chevron' }, '▶'),
+    h('span', { 'aria-hidden': true, className: 'dsh-ws-perm-history-chevron' }, h(IconChevron, { size: 12 })),
     h('span', null, translate('permissions.history')),
-    h('span', { className: 'dsh-ws-perm-history-count' }, String(history.length)),
+    h('span', { className: 'dsh-ws-perm-count-pill' }, String(history.length)),
     h('span', { className: 'dsh-ws-perm-history-more' }, translate(historyOpen ? 'permissions.history.less' : 'permissions.history.more'))),
     historyOpen
       ? h('div', { className: 'dsh-ws-perm-history-body' },
         history.length === 0
           ? h('div', { className: 'dsh-ws-perm-history-empty' }, translate('permissions.history.empty'))
           : history.map(entry => h('div', { className: 'dsh-ws-perm-history-row', key: entry.id },
-            h('span', { className: 'dsh-ws-perm-history-cmd', title: entry.command }, entry.command),
+            h('code', { className: 'dsh-ws-perm-history-cmd', title: entry.command }, entry.command),
             h('span', { className: 'dsh-ws-perm-history-out', 'data-tone': outcomeTone(entry.outcome) }, translate(outcomeKey(entry.outcome))),
             h('span', { className: 'dsh-ws-perm-history-time' }, clockOf(entry.at)))))
       : null)
 
-  return h('section', { className: 'dsh-ws-perm' },
-    h('header', { className: 'dsh-ws-perm-head' },
-      h('div', { className: 'dsh-ws-perm-title-row' },
-        h('span', { className: 'dsh-ws-perm-shield' }, h(IconShield)),
-        h('strong', { className: 'dsh-ws-perm-title' }, translate('permissions.tab')),
-        h('span', { className: 'dsh-ws-perm-scope', title: scopeLabel }, scopeLabel),
-        h('button', {
-          'aria-label': translate('permissions.refresh'),
-          className: 'dsh-ws-perm-icon-button',
-          onClick: refresh,
-          title: translate('permissions.refresh'),
-          type: 'button',
-        }, h(IconRefresh))),
-      h('p', { className: 'dsh-ws-perm-desc' }, translate('permissions.desc')),
-      deploymentOff
-        ? h('p', { className: 'dsh-ws-perm-paused' }, translate('permissions.deploymentDisabled'))
-        : null,
-      paused && !deploymentOff
-        ? h('div', { className: 'dsh-ws-perm-scope-paused' },
-          h('span', { 'aria-hidden': true, className: 'dsh-ws-perm-scope-paused-icon' }, '⏸'),
-          h('div', { className: 'dsh-ws-perm-scope-paused-main' },
-            h('strong', null, translate(pausedByDefault ? 'permissions.scopePaused.defaultTitle' : 'permissions.scopePaused.title')),
-            h('p', null, pausedByDefault
-              ? translate('permissions.scopePaused.defaultBody', { scope: scopeLabel })
-              : translate('permissions.scopePaused.body', { scope: scopeLabel })),
-            h('p', { className: 'dsh-ws-perm-scope-paused-since' },
+  const statusSection = deploymentOff
+    ? h('div', { className: 'dsh-ws-perm-warn' },
+      h(IconWarning, { size: 13 }),
+      h('p', null, translate('permissions.deploymentDisabled')))
+    : h('section', { className: 'dsh-ws-perm-status', 'data-tone': paused ? 'warn' : 'on' },
+      h('div', { className: 'dsh-ws-perm-status-row' },
+        h('span', { 'aria-hidden': true, className: 'dsh-ws-perm-status-icon' }, paused ? h(IconPause, { size: 15 }) : h(IconShield, { size: 15 })),
+        h('div', { className: 'dsh-ws-perm-status-main' },
+          h('strong', { className: 'dsh-ws-perm-status-title' }, translate(paused ? (pausedByDefault ? 'permissions.scopePaused.defaultTitle' : 'permissions.scopePaused.title') : 'permissions.scopeActive.title')),
+          h('p', { className: 'dsh-ws-perm-status-text' }, paused
+            ? translate(pausedByDefault ? 'permissions.scopePaused.defaultBody' : 'permissions.scopePaused.body', { scope: scopeLabel })
+            : translate('permissions.desc')),
+          paused
+            ? h('p', { className: 'dsh-ws-perm-status-note' },
               pausedByDefault
                 ? translate('permissions.scopePaused.defaultPersisted')
                 : (snapshot.pausedAt > 0
                   ? translate('permissions.scopePaused.since', { time: clockOf(snapshot.pausedAt) })
-                  : translate('permissions.scopePaused.persisted')))))
-        : null,
-      resumedHere && !deploymentOff
-        ? h('p', { className: 'dsh-ws-perm-lifetime' }, translate('permissions.resumedNote'))
-        : null,
-      h('div', { className: 'dsh-ws-perm-summary' },
-        h('span', null, translate('permissions.summary', { folders: String(folderGrants.length), files: String(fileGrants.length) })),
+                  : translate('permissions.scopePaused.persisted')))
+            : (resumedHere
+              ? h('p', { className: 'dsh-ws-perm-status-note' }, translate('permissions.resumedNote'))
+              : null)),
         h('button', {
           'aria-pressed': paused,
-          className: 'dsh-ws-perm-pause',
-          'data-paused': paused || undefined,
-          disabled: pausing || deploymentOff,
+          className: paused ? 'dsh-ws-perm-btn dsh-ws-perm-btn-primary dsh-ws-perm-status-action' : 'dsh-ws-perm-btn dsh-ws-perm-status-action',
+          'data-action': paused ? 'resume' : 'pause',
+          disabled: pausing,
           onClick: () => {
             if (paused) { void resume() } else { setConfirmPause(true) }
           },
-          title: deploymentOff
-            ? translate('permissions.deploymentDisabledShort')
-            : paused ? translate('permissions.resume.title') : translate('permissions.pause.title'),
+          title: paused ? translate('permissions.resume.title') : translate('permissions.pause.title'),
           type: 'button',
-        }, paused ? translate('permissions.resume.action') : translate('permissions.pause.action')),
+        }, paused ? h(IconPlay, { size: 12 }) : h(IconPause, { size: 12 }), paused ? translate('permissions.resume.action') : translate('permissions.pause.action'))))
+
+  const pendingSection = pending.length > 0
+    ? h('div', { className: 'dsh-ws-perm-pending' },
+      h('div', { className: 'dsh-ws-perm-pending-top' },
+        h('span', { 'aria-hidden': true, className: 'dsh-ws-perm-pending-dot' }),
+        h('span', { className: 'dsh-ws-perm-pending-title' }, translate('permissions.pending', { n: String(pending.length) })),
+        h('button', { className: 'dsh-ws-perm-pending-action', onClick: focusPrompt, type: 'button' }, translate('permissions.pending.handle'))),
+      h('div', { className: 'dsh-ws-perm-pending-cmd', title: `${pending[0].tool} · ${pending[0].command}` }, `${pending[0].tool} · ${pending[0].command}`))
+    : null
+
+  const grantsSection = grants.length === 0
+    ? h('div', { className: 'dsh-ws-perm-empty' },
+      h('span', { 'aria-hidden': true, className: 'dsh-ws-perm-empty-icon' }, h(IconShield, { size: 20 })),
+      h('strong', { className: 'dsh-ws-perm-empty-title' }, translate('permissions.empty.title')),
+      h('p', { className: 'dsh-ws-perm-empty-hint' }, translate('permissions.empty.hint')))
+    : h('div', { className: 'dsh-ws-perm-list' },
+      h('div', { className: 'dsh-ws-perm-list-head' },
+        h('span', { className: 'dsh-ws-perm-list-title' }, translate('permissions.locations')),
         h('button', {
           className: 'dsh-ws-perm-revoke-all',
           disabled: revokingAll || grants.length === 0,
           onClick: () => setConfirmRevokeAll(true),
           type: 'button',
         }, revokingAll ? translate('permissions.revoking') : translate('permissions.revokeAll'))),
-      h('p', {
-        className: 'dsh-ws-perm-cache',
-        'data-empty': grants.length === 0 && !saveFailed || undefined,
-        'data-error': saveFailed || undefined,
-      },
-      h('span', { 'aria-hidden': true }, saveFailed ? '⚠' : grants.length === 0 ? '·' : '✓'),
+      folderGrants.length > 0
+        ? h('div', { className: 'dsh-ws-perm-group' },
+          h('div', { className: 'dsh-ws-perm-group-head' }, translate('permissions.group.folders'), h('span', { className: 'dsh-ws-perm-count-pill' }, String(folderGrants.length))),
+          folderGrants.map(grant => h(GrantRow, { busy: busyPath === grant.path, grant, key: `folder:${grant.path}`, onRevoke: revoke })))
+        : null,
+      fileGrants.length > 0
+        ? h('div', { className: 'dsh-ws-perm-group' },
+          h('div', { className: 'dsh-ws-perm-group-head' }, translate('permissions.group.files'), h('span', { className: 'dsh-ws-perm-count-pill' }, String(fileGrants.length))),
+          fileGrants.map(grant => h(GrantRow, { busy: busyPath === grant.path, grant, key: `file:${grant.path}`, onRevoke: revoke })))
+        : null)
+
+  const cacheLine = grants.length > 0 || saveFailed
+    ? h('p', { className: 'dsh-ws-perm-cache', 'data-error': saveFailed || undefined },
+      saveFailed ? h(IconWarning, { size: 12 }) : h(IconCheck, { size: 12 }),
       h('span', null, saveFailed
         ? translate('permissions.cache.failed', { message: snapshot.saveError })
-        : grants.length === 0 ? translate('permissions.cache.empty') : translate('permissions.cache.saved'))),
-      h('p', { className: 'dsh-ws-perm-lifetime', title: snapshot.cachePath }, translate('permissions.lifetime'))),
+        : translate('permissions.cache.saved')))
+    : null
+
+  const noticeBar = notice === undefined
+    ? null
+    : h('div', { className: 'dsh-ws-perm-notice', 'data-error': notice.error === true || undefined, role: 'status' },
+      notice.error === true ? h(IconWarning, { size: 12 }) : h(IconCheck, { size: 12 }),
+      h('span', null, notice.text))
+
+  return h('section', { className: 'dsh-ws-perm' },
+    h('header', { className: 'dsh-ws-perm-head' },
+      h('div', { className: 'dsh-ws-perm-head-row' },
+        h('span', { 'aria-hidden': true, className: 'dsh-ws-perm-shield' }, h(IconShield, { size: 17 })),
+        h('div', { className: 'dsh-ws-perm-head-main' },
+          h('strong', { className: 'dsh-ws-perm-title' }, translate('permissions.tab')),
+          h('div', { className: 'dsh-ws-perm-scope-line', title: scopeLabel },
+            h('span', { className: 'dsh-ws-perm-scope-kind' }, scopeKindLabel(scope)),
+            h('span', { className: 'dsh-ws-perm-scope-title' }, scopeTitle))),
+        h('button', {
+          'aria-label': translate('permissions.refresh'),
+          className: 'dsh-ws-perm-icon-button',
+          onClick: refresh,
+          title: translate('permissions.refresh'),
+          type: 'button',
+        }, h(IconRefresh)))),
 
     h('div', { className: 'dsh-ws-perm-body' },
-      pending.length > 0
-        ? h('div', { className: 'dsh-ws-perm-pending' },
-          h('div', { className: 'dsh-ws-perm-pending-top' },
-            h('span', { 'aria-hidden': true, className: 'dsh-ws-perm-pending-dot' }),
-            h('span', null, translate('permissions.pending', { n: String(pending.length) })),
-            h('button', { className: 'dsh-ws-perm-pending-action', onClick: focusPrompt, type: 'button' }, translate('permissions.pending.handle'))),
-          h('div', { className: 'dsh-ws-perm-pending-command' }, `${pending[0].tool} · ${pending[0].command}`))
-        : null,
-      grants.length === 0
-        ? h('div', { className: 'dsh-ws-perm-empty' },
-          h('span', { className: 'dsh-ws-perm-empty-icon' }, h(IconShield, { size: 22 })),
-          h('strong', null, translate('permissions.empty.title')),
-          h('p', null, translate('permissions.empty.hint')),
-          h('p', { className: 'dsh-ws-perm-empty-life' }, translate('permissions.lifetime')))
-        : h(Fragment, null,
-          folderGrants.length > 0
-            ? h('div', { className: 'dsh-ws-perm-group' },
-              h('div', { className: 'dsh-ws-perm-group-head' }, translate('permissions.group.folders'), h('span', null, String(folderGrants.length))),
-              folderGrants.map(grant => h(GrantRow, { busy: busyPath === grant.path, grant, key: `folder:${grant.path}`, onRevoke: revoke })))
-            : null,
-          fileGrants.length > 0
-            ? h('div', { className: 'dsh-ws-perm-group' },
-              h('div', { className: 'dsh-ws-perm-group-head' }, translate('permissions.group.files'), h('span', null, String(fileGrants.length))),
-              fileGrants.map(grant => h(GrantRow, { busy: busyPath === grant.path, grant, key: `file:${grant.path}`, onRevoke: revoke })))
-            : null),
+      statusSection,
+      pendingSection,
+      grantsSection,
       historySection,
-      h('p', { className: 'dsh-ws-perm-not-sandbox' }, translate('permissions.notSandbox')),
-      notice === undefined
-        ? null
-        : h('div', { className: 'dsh-ws-perm-notice', 'data-error': notice.error === true || undefined, role: 'status' }, notice.text)),
+      h('p', { className: 'dsh-ws-perm-disclaimer' },
+        h(IconInfo, { size: 12 }),
+        h('span', null, translate('permissions.notSandbox'))),
+      h('div', { className: 'dsh-ws-perm-foot' },
+        cacheLine,
+        h('p', { className: 'dsh-ws-perm-lifetime', title: snapshot.cachePath }, translate('permissions.lifetime')))),
+    noticeBar,
 
     confirmRevokeAll
       ? h(Modal, {
@@ -787,4 +828,3 @@ export function PermissionPrompt() {
   rememberBlocked ? h('p', { className: 'dsh-ws-perm-prompt-note', 'data-warn': true }, translate('permission.prompt.rememberRootDisabled')) : null,
   localError === undefined ? null : h('p', { className: 'dsh-ws-perm-prompt-error', role: 'alert' }, translate('permission.prompt.error', { message: localError })))
 }
-

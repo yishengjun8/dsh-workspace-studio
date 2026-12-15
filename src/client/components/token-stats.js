@@ -1,4 +1,4 @@
-/** Token usage statistics: settings group (设置 → 工作区设置 → Token 统计) with a wide modal panel over the Host's token-stats endpoint. Ranges (today, the standard week/month presets, a custom date pair) resolve to [from, to) epoch-ms in the browser's local timezone; the per-model view's checkboxes decide which models feed the Summary row, and its case-insensitive OR-combined name filter matches the whole `provider/model` label and narrows table and Summary client-side only. The Host answers from its cached usage index and flags `warming` while a background scan runs, so the panel shows the partial numbers and polls until the scan settles.
+/** Token usage statistics: settings group (设置 → 工作区设置 → Token 用量) with a wide modal panel over the Host's token-stats endpoint. Ranges (today, the standard week/month presets, a custom date pair) resolve to [from, to) epoch-ms in the browser's local timezone; the per-model view's checkboxes decide which models feed the Summary row, and its case-insensitive OR-combined name filter matches the whole `provider/model` label and narrows table and Summary client-side only. The Host answers from its cached usage index and flags `warming` while a background scan runs, so the panel shows the partial numbers and polls until the scan settles.
 
 The body is two columns drawn as the same card: on the left the model-detail column (its own title with the live selected-model count, the name filter in its own bordered band, the per-model table); on the right the quick calculator (unit-price fields — input / cache read / output, per 1M tokens — a currency symbol and one money column), whose header carries the same count. Each column scrolls its own list, so a long model list can never push the filter or the calculator out of the panel; a draggable divider between them sets the left column's pixel width, remembered across panel opens (0 = never dragged → the built-in column ratio, so the columns keep scaling with the window; a double-click on the divider goes back to that ratio). The calculator has no collapse button: the divider already gives the model list more room than hiding one list ever could. Prices multiply the Host's own token numbers — the same visible rows the Summary covers — so nothing has to be retyped, and every row may override any of the three prices (an empty cell falls back to the shared default). Everything typed here (defaults, per-row overrides, currency) is local-only localStorage state and is never sent to the Host. */
 import { createElement as h, Fragment, useCallback, useEffect, useRef, useState } from 'react'
@@ -205,16 +205,61 @@ function highlightLabel(label, terms) {
   return parts
 }
 
-/* Settings entry point: one row inside the 维护与统计 card (label | action | reset slot) plus the dialog it owns, so the settings page needs no state wiring for it. */
+/* The featured settings entry's two small glyphs. They stay local to this module: the token
+   statistics row is their only consumer, and the page's shared icon set stays focused on
+   actions the rest of the app also uses. */
+function TokenChartGlyph() {
+  return h('svg', {
+    'aria-hidden': true,
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeLinecap: 'round',
+    strokeWidth: 1.9,
+    viewBox: '0 0 20 20',
+  },
+  h('path', { d: 'M3.5 16.5v-5.3' }),
+  h('path', { d: 'M8.2 16.5V6.2' }),
+  h('path', { d: 'M12.9 16.5V9' }),
+  h('path', { d: 'M17.6 16.5V3.8' }))
+}
+function TokenArrowGlyph() {
+  return h('svg', {
+    'aria-hidden': true,
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    strokeWidth: 1.6,
+    viewBox: '0 0 16 16',
+  },
+  h('path', { d: 'M3 8h10' }),
+  h('path', { d: 'm9.3 4.3 3.7 3.7-3.7 3.7' }))
+}
+
+/* Settings entry point: one full-width button inside the 维护与统计 card. The whole row is the
+   hit area (no nested button); only this row is featured, because token usage used to disappear
+   among the other rows as a small text link. `data-label` keeps the subtitle and the CTA
+   searchable through the page's DOM-level filter, and `hidden` is handled in styles.js. */
 export function TokenStatsRow() {
   const [open, setOpen] = useState(false)
+  const title = translate('settings.tokens.usage')
+  const subtitle = translate('settings.tokens.subtitle')
   return h(Fragment, null,
-    h('div', { className: 'dsh-ws-row', 'data-unit': '' },
-      h('div', { className: 'dsh-ws-row-label' },
-        h('span', { className: 'dsh-ws-row-label-text' }, translate('settings.tokens.usage'))),
-      h('div', { className: 'dsh-ws-row-control' },
-        h('button', { className: 'dsh-ws-text-button', onClick: () => setOpen(true), type: 'button' }, translate('settings.tokens.open'))),
-      h('span', { className: 'dsh-ws-row-reset' })),
+    h('button', {
+      'aria-haspopup': 'dialog',
+      className: 'dsh-ws-token-entry',
+      'data-label': `${title} ${subtitle} ${translate('settings.tokens.open')}`,
+      'data-unit': '',
+      onClick: () => setOpen(true),
+      type: 'button',
+    },
+    h('span', { 'aria-hidden': true, className: 'dsh-ws-token-entry-icon' }, h(TokenChartGlyph)),
+    h('span', { className: 'dsh-ws-token-entry-copy' },
+      h('span', { className: 'dsh-ws-token-entry-title' }, title),
+      h('span', { className: 'dsh-ws-token-entry-sub' }, subtitle)),
+    h('span', { className: 'dsh-ws-token-entry-cta' },
+      translate('settings.tokens.open'),
+      h(TokenArrowGlyph))),
     open ? h(TokenStatsDialog, { onClose: () => setOpen(false) }) : null,
   )
 }

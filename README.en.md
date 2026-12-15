@@ -20,7 +20,7 @@ The preview pane sits left of the chat by default and can move to the right in s
 |---|---|
 | 🧭 **Three-pane workspace** | Sidebar, preview / editor, and chat on one screen; move the preview to the right, keep the chat usable, and open tool details in a right-side drawer. |
 | 🗂️ **File tree & search** | Directory tree, content / name search, Git / SVN status, changes-only and ignored filters; create from the tree header, rename / copy / move / delete from the context menu. |
-| 📑 **Preview tabs** | Per-session restore, pin, drag to reorder, **split into top and bottom panes**; dedicated renderers for Markdown / HTML / images / PDF / Office. |
+| 📑 **Preview tabs** | Per-session restore, pin, drag to reorder, **split into top and bottom panes**; the fixed capsules show **Mind map / Permissions / Music** and stay sticky at the far left (tooltips keep the real titles; visible while the strip scrolls; no pin menu and never closed by Close Other Tabs); dedicated renderers for Markdown / HTML / images / PDF / Office. |
 | ✏️ **Edit on open** | CodeMirror 6, 14 encodings, staging drafts, three-way merge on save; diff marks plus a scrollbar change ruler, and **never a silent overwrite**. |
 | 🏃 **Run console** | Run scripts and `.exe` files in the lower half of the preview with live stdout / stderr; interpreters are configurable per file or per extension. |
 | 🛡️ **Command file permissions** | Analyze which files an Agent `bash` / `pwsh` command will write before it runs; prompt for unrecorded targets, persist grants. **New sessions / mind maps are paused by default**; resume a scope on its File modification permissions page. |
@@ -41,7 +41,7 @@ The preview pane sits left of the chat by default and can move to the right in s
 
 ### 2. Turn one conversation into a mind map
 
-- Click **Mind map** in the session header: the map opens as a preview tab while the chat keeps running.
+- Click **Mind map** in the session header: the map opens as a preview tab pinned to the sticky left slot while the chat keeps running.
 - **Click a leaf card to switch branches**; click a middle turn to **fork a new branch there**. Every branch belongs to the same map.
 - A generating session shows a **Generating…** card with a flowing halo and dashed edge; click it to follow the live output.
 - Optional AI card summaries; hover a card to fold it into an **×N folded card**; pan with the hand tool and zoom with the wheel.

@@ -102,7 +102,7 @@ export const zh = {
   'tab.unpin': '取消固定',
   'tab.unpin.title': '取消固定此标签页',
   'tab.closeOthers': '关闭其他标签页',
-  'tab.closeOthers.title': '关闭同一栏内除当前标签外的所有未固定标签页',
+  'tab.closeOthers.title': '关闭同一栏内除当前标签外的所有未固定标签页（固定胶囊始终保留）',
   'tab.openInNewWindow': '在新窗口内打开',
   'tab.openInNewWindow.title': '在新浏览器标签页中打开此文件',
   'tab.openInBrowser': '在浏览器中打开文件',
@@ -111,6 +111,9 @@ export const zh = {
   'tab.close.title': '保存或取消编辑后关闭',
   'tab.closeAria': '关闭 {name}',
   'tab.unpinAria': '取消固定 {name}',
+  'tab.fixed.mindmap': '导图',
+  'tab.fixed.permissions': '权限',
+  'tab.fixed.music': '音乐工坊',
   'tab.dirty': '未保存的更改',
   'tab.diskChanged': '文件已在磁盘上更改，点击重新加载',
   'tab.diskChangedDirty': '磁盘已更改，且你有未保存的修改；保存时将合并或提示选择',
@@ -399,7 +402,8 @@ export const zh = {
   'settings.update.gitInstallNote': 'git 安装：只替换了本端 profile 副本；lockfile 仍锁定安装时的提交，之后重装或重新解析依赖可能回到该提交。',
   'settings.update.otherInstallNote': '当前安装不在 profile 内（链接安装或内置安装），自动更新会替换该安装本身，已停用；请从插件页重装。',
   'settings.tokens.usage': 'Token 用量',
-  'settings.tokens.open': 'Token 统计…',
+  'settings.tokens.subtitle': '按模型查看用量与费用估算',
+  'settings.tokens.open': '查看统计',
   /* Card 说明 blocks: the long always-visible hint paragraphs moved here (collapsed by default). */
   'settings.notes.maint.1': '「当前版本」是本端 profile 里已安装的版本，由 Host 直接读磁盘上的 package.json 得到——本地读取、不发网络请求，所以未检查、离线、检查失败时都在。刚下载完更新还没重启时它会显示新版本，并提示需要重启才生效。',
   'settings.notes.maint.2': '检查更新只在点按钮时联网：取 GitHub main 分支的压缩包并缓存 15 分钟（「重新检查」忽略缓存）。更新替换的是本端 profile 里的插件文件，之后需重启 dsh（Web：重启进程并刷新页面；桌面端：退出并重新打开 App）。本地开发安装与 git 安装只更新 profile 副本，本地仓库 / 锁定提交不受影响。',
@@ -1452,6 +1456,7 @@ export const zh = {
   'permissions.desc': '命令执行前会检查它要写入的位置；只有这里记录的位置会被自动放行。新会话 / 导图的默认状态由设置决定。',
   'permissions.pause.action': '暂停拦截',
   'permissions.resume.action': '恢复拦截',
+  'permissions.scopeActive.title': '拦截已开启',
   'permissions.pause.title': '暂停当前作用域的文件修改检查',
   'permissions.resume.title': '恢复当前作用域的文件修改检查',
   'permissions.pause.confirm': '暂停这个作用域的拦截？',
@@ -1475,11 +1480,13 @@ export const zh = {
   'permissions.scope.sessionHint': '只对当前会话生效',
   'permissions.scope.mindmapHint': '此合集内所有会话共享（含分支）',
   'permissions.summary': '已记录 {folders} 个文件夹 · {files} 个文件',
+  'permissions.locations': '已记录的位置',
   'permissions.revokeAll': '全部撤销',
   'permissions.revoking': '正在撤销…',
   'permissions.revokeAll.confirm': '撤销当前作用域的全部权限？',
   'permissions.revokeAll.message': '撤销后，需要修改文件的命令会重新向你申请。',
   'permissions.revoke.title': '撤销这条权限：{path}',
+  'permissions.revoke.action': '撤销',
   'permissions.revoked': '已撤销：{path}',
   'permissions.revokedAll': '已撤销当前作用域的全部权限',
   'permissions.grantedAt': '{time} 记录',
@@ -1636,9 +1643,6 @@ export const zh = {
   'tab.moveToPane': '移到另一栏',
   'tab.moveToPane.title': '把此标签移到另一栏',
 }
-
-
-
 
 
 

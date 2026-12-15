@@ -230,6 +230,20 @@ export function orderPinnedFirst(tabs) {
   for (const tab of tabs) (tab.pinned ? pinned : unpinned).push(tab)
   return [...pinned, ...unpinned]
 }
+/* Fixed utility slots: the mind-map tab always leads its pane strip, the permission page
+   follows it, and music-workshop tabs come third, ahead of every file tab including pinned ones. */
+export function isFixedSlotTab(tab) {
+  return isMindmapTab(tab) || isPermissionTab(tab) || isMusicTab(tab)
+}
+export function orderFixedSlotsFirst(tabs) {
+  const list = Array.isArray(tabs) ? tabs : []
+  return [
+    ...list.filter(isMindmapTab),
+    ...list.filter(isPermissionTab),
+    ...list.filter(isMusicTab),
+    ...orderPinnedFirst(list.filter(tab => !isFixedSlotTab(tab))),
+  ]
+}
 /* The persisted snapshot groups tabs by pane: one top pane, optionally one bottom pane. `pane` is
    never stored inside a tab — the containing pane is the assignment — so the shape stays readable
    and a pane can be dropped without rewriting the other pane's tabs. */
@@ -548,5 +562,3 @@ export function ancestorDirectoryPaths(path) {
   }
   return ancestors
 }
-
-

@@ -1,9 +1,17 @@
 import { createElement as h } from 'react'
 import { translate } from '../../locale/index.js'
 import { DISK_STATE_CLEAN, DISK_STATE_CONFLICT, DISK_STATE_GONE, DISK_STATE_STALE } from '../../constants.js'
-import { isMusicTab, isPermissionTab, isPlanTab, isReviewTab, isSyntheticTab, isTemporaryTab } from '../../preview-tabs.js'
+import { isFixedSlotTab, isMusicTab, isPermissionTab, isPlanTab, isReviewTab, isSyntheticTab, isTemporaryTab } from '../../preview-tabs.js'
 import { getRunEntry, useRunVersion } from '../../run-store.js'
 import { IconCloseWin10, IconPinVscode } from '../../icons.js'
+
+/* Visible labels of the sticky capsules are short names; the real map title / page name / score
+   title stays in tab.name for tooltips, aria labels, persistence and page headers. */
+const FIXED_SLOT_LABEL_KEYS = {
+  mindmap: 'tab.fixed.mindmap',
+  permissions: 'tab.fixed.permissions',
+  music: 'tab.fixed.music',
+}
 
 /* One 12px slot between the name and the close button carries every runtime tab state: a filled dot for
    unsaved edits, a hollow ring for "the disk moved", a two-tone dot for both at once, and a slashed red
@@ -54,21 +62,26 @@ export function PreviewTabs({ tabs, activePath, bottom, draggingPath, dropIndex,
   /* Subscribe once to the run store: a process outlives the tab it was started in, so any open
      tab whose file is still running carries a badge — but per-tab hooks in a loop are not a thing. */
   useRunVersion()
+  const fixedTabs = []
+  const movableTabs = []
+  for (const tab of tabs) (isFixedSlotTab(tab) ? fixedTabs : movableTabs).push(tab)
   const nodes = []
-  for (const [index, tab] of tabs.entries()) {
+  const renderTab = (tab, draggable) => {
     /* A synthetic tab's path addresses a map, a plan, or a change review, not a file: its label is its name, never the path. */
     const tabTitle = isSyntheticTab(tab) ? tab.name : tab.path
-    if (draggingPath !== null && dropIndex === index) nodes.push(h('div', { 'aria-hidden': true, className: 'dsh-ws-preview-drop-indicator', key: `drop:${index}` }))
-    nodes.push(h('div', {
+    const fixedLabelKey = FIXED_SLOT_LABEL_KEYS[tab.kind]
+    const tabLabel = fixedLabelKey === undefined ? tab.name : translate(fixedLabelKey)
+    return h('div', {
       className: 'dsh-ws-preview-tab',
       'data-active': tab.path === activePath || undefined,
       'data-dragging': draggingPath === tab.path || undefined,
+      'data-fixed-slot': isFixedSlotTab(tab) ? tab.kind : undefined,
       /* Transient runtime flag set by an AUTO-mode reload, cleared by its timer: the CSS animation restarts only when the attribute comes back, so the flag is never persisted. */
       'data-flash': tab.flash === true || undefined,
       'data-path': tab.path,
       /* A single-click preview tab is italic (styled in styles.js) until it is made permanent by a double-click, an edit, or a pin. */
       'data-temporary': isTemporaryTab(tab) || undefined,
-      draggable: true,
+      draggable,
       key: tab.path,
       /* The whole tab is a target, not only its name: in the split layout clicking anywhere on
          the inactive pane's tab must focus that pane and activate the tab. The name button and
@@ -76,7 +89,7 @@ export function PreviewTabs({ tabs, activePath, bottom, draggingPath, dropIndex,
       onClick: () => onChoose(tab),
       onContextMenu: event => { event.preventDefault(); onContextMenu(tab.path, event.clientX, event.clientY) },
       onDragEnd: () => onDragEnd(),
-      onDragStart: event => onDragStart(tab.path, event),
+      onDragStart: draggable ? event => onDragStart(tab.path, event) : undefined,
       title: tabTitle,
     },
       tab.kind === 'mindmap'
@@ -138,14 +151,14 @@ export function PreviewTabs({ tabs, activePath, bottom, draggingPath, dropIndex,
         'aria-selected': tab.path === activePath,
         title: tabTitle,
         type: 'button',
-      }, h('span', { className: 'dsh-ws-preview-tab-name' }, tab.name)),
+      }, h('span', { className: 'dsh-ws-preview-tab-name' }, tabLabel)),
       /* A live process on this file: a small pulsing dot, so a run started in one tab is visible
          from any other tab (and the console keeps collecting its output in the background). */
       getRunEntry(tab.path)?.status === 'running'
         ? h('span', { 'aria-hidden': true, className: 'dsh-ws-preview-tab-run', title: translate('run.tab.running') })
         : null,
       tabMark(tab, onReload),
-      tab.pinned
+      tab.pinned && !isFixedSlotTab(tab)
         ? h('button', {
           'aria-label': translate('tab.unpinAria', { name: tab.name }),
           className: 'dsh-ws-preview-tab-close',
@@ -163,7 +176,22 @@ export function PreviewTabs({ tabs, activePath, bottom, draggingPath, dropIndex,
           title: (tab.dirty && tab.editing !== false) || tab.saving ? translate('tab.close.title') : translate('tab.close'),
           type: 'button',
         }, h(IconCloseWin10)),
-    ))
+    )
+  }
+  /* Fixed slots live in their own stickily positioned group: the scrollable strip can move the
+     regular tabs underneath them while the mind map, permission page, and music-workshop tabs
+     stay reachable at the left. */
+  if (fixedTabs.length > 0) {
+    nodes.push(h('div', {
+      className: 'dsh-ws-preview-tabs-fixed',
+      key: 'fixed-slots',
+      role: 'presentation',
+    }, fixedTabs.map(tab => renderTab(tab, false))))
+  }
+  for (const [index, tab] of movableTabs.entries()) {
+    const fullIndex = fixedTabs.length + index
+    if (draggingPath !== null && dropIndex === fullIndex) nodes.push(h('div', { 'aria-hidden': true, className: 'dsh-ws-preview-drop-indicator', key: `drop:${fullIndex}` }))
+    nodes.push(renderTab(tab, true))
   }
   if (draggingPath !== null && dropIndex === tabs.length) nodes.push(h('div', { 'aria-hidden': true, className: 'dsh-ws-preview-drop-indicator', key: 'drop:end' }))
   /* The strip owns the blank space right of the last tab: a right-click there is a strip-level
@@ -206,5 +234,3 @@ export function PreviewTabs({ tabs, activePath, bottom, draggingPath, dropIndex,
     }, collapsePaneIcon)
     : null)
 }
-
-

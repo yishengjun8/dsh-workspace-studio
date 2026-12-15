@@ -102,7 +102,7 @@ export const en = {
   'tab.unpin': 'Unpin',
   'tab.unpin.title': 'Unpin this tab',
   'tab.closeOthers': 'Close Other Tabs',
-  'tab.closeOthers.title': 'Close all unpinned tabs in the same pane except the current one',
+  'tab.closeOthers.title': 'Close all unpinned tabs in the same pane except the current one (fixed capsules always stay)',
   'tab.openInNewWindow': 'Open in new window',
   'tab.openInNewWindow.title': 'Open this file in a new browser tab',
   'tab.openInBrowser': 'Open the file in your browser',
@@ -111,6 +111,9 @@ export const en = {
   'tab.close.title': 'Close after saving or canceling edits',
   'tab.closeAria': 'Close {name}',
   'tab.unpinAria': 'Unpin {name}',
+  'tab.fixed.mindmap': 'Mind map',
+  'tab.fixed.permissions': 'Permissions',
+  'tab.fixed.music': 'Music',
   'tab.dirty': 'Unsaved changes',
   'tab.diskChanged': 'The file changed on disk — click to reload',
   'tab.diskChangedDirty': 'Changed on disk and you have unsaved edits; saving will merge or ask you to choose',
@@ -400,7 +403,8 @@ export const en = {
   'settings.update.gitInstallNote': 'Git install — only this profile copy was replaced; the profile lockfile still pins the commit recorded at install time, so a later plugin-page reinstall or dependency re-resolve can revert to it.',
   'settings.update.otherInstallNote': 'This install is not inside a profile (linked or built-in), so the update would replace that install itself and is disabled; reinstall from the Plugins page instead.',
   'settings.tokens.usage': 'Token usage',
-  'settings.tokens.open': 'Token stats…',
+  'settings.tokens.subtitle': 'View usage and cost estimates by model',
+  'settings.tokens.open': 'View stats',
   /* Card About blocks: the long always-visible hint paragraphs moved here (collapsed by default). */
   'settings.notes.maint.1': '“Installed” is the version in this end\'s profile, read by the Host straight from the package.json on disk — a local read with no network request, so it is there before any check, offline, and after a failed check. Right after an update has been downloaded but before the restart it shows the new version together with the restart notice.',
   'settings.notes.maint.2': 'Checking for updates only touches the network when you press the button: it fetches the GitHub main-branch tarball and caches it for 15 minutes (Re-check ignores the cache). Updating replaces this end\'s plugin files inside its own profile; restart dsh afterwards (Web: restart the process and refresh the page; Desktop: quit and reopen the app). Local file: and git installs only update the profile copy — the local checkout and the pinned commit are untouched.',
@@ -1452,6 +1456,7 @@ export const en = {
   'permissions.desc': 'Checks where a command will write before it runs; only recorded locations are allowed automatically. The default state for new sessions / mind maps comes from Settings.',
   'permissions.pause.action': 'Pause interception',
   'permissions.resume.action': 'Resume interception',
+  'permissions.scopeActive.title': 'Interception is on',
   'permissions.pause.title': 'Pause file-write checks for this scope',
   'permissions.resume.title': 'Resume file-write checks for this scope',
   'permissions.pause.confirm': 'Pause interception for this scope?',
@@ -1475,6 +1480,7 @@ export const en = {
   'permissions.scope.sessionHint': 'Applies to this session only',
   'permissions.scope.mindmapHint': 'Shared by every session in this collection, including branches',
   'permissions.summary': '{folders} folders · {files} files recorded',
+  'permissions.locations': 'Recorded locations',
   'permissions.pending': '{n} commands waiting for permission',
   'permissions.pending.handle': 'Review',
   'permissions.revokeAll': 'Revoke all',
@@ -1482,6 +1488,7 @@ export const en = {
   'permissions.revokeAll.confirm': 'Revoke every permission in this scope?',
   'permissions.revokeAll.message': 'Commands that modify files will ask again after this.',
   'permissions.revoke.title': 'Revoke this permission: {path}',
+  'permissions.revoke.action': 'Revoke',
   'permissions.revoked': 'Revoked: {path}',
   'permissions.revokedAll': 'Revoked every permission in this scope',
   'permissions.grantedAt': 'Recorded {time}',
@@ -1636,9 +1643,6 @@ export const en = {
   'tab.moveToPane': 'Move to the other pane',
   'tab.moveToPane.title': 'Move this tab to the other pane',
 }
-
-
-
 
 
 

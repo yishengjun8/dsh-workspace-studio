@@ -306,11 +306,21 @@ export function useMusicCollab({ active, doc, hostCollab, onApply, scope, select
     return () => clearMusicChatContext(sessionId, tabId)
   }, [enabled, sessionId, tabId])
 
+  /* Publish the Chat envelope only while this workshop tab is the one in front. The preview
+     keeps every synthetic tab mounted, so without the `active` gate a workshop open in a
+     background tab would keep the pill lit above a chat that is being used for a file. The
+     registration / heartbeat / poll above stay tab-lifetime scoped on purpose: the chat tools
+     must still reach the workshop while the user reads another tab. Clearing on the way out is
+     what makes the pill and the next send agree; the store keeps the user's on/off choice per
+     session, so switching back restores that choice instead of silently re-enabling. */
   useEffect(() => {
-    if (!enabled || superseded) return undefined
+    if (!enabled || active !== true || superseded) {
+      clearMusicChatContext(sessionId, tabId)
+      return undefined
+    }
     const selectedTrack = docRef.current.tracks.find(track => track.id === selectedTrackId) ?? null
     setMusicChatContext(sessionId, tabId, buildMusicChatEnvelope(docRef.current, selectedTrack, scope))
-  }, [enabled, superseded, sessionId, tabId, doc, selectedTrackId, scope])
+  }, [active, enabled, superseded, sessionId, tabId, doc, selectedTrackId, scope])
 
   return {
     notice,
