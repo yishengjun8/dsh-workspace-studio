@@ -1,4 +1,4 @@
-﻿import { createElement as h, Fragment, useRef, useState, useEffect, useLayoutEffect, useMemo, useCallback, useSyncExternalStore } from 'react'
+import { createElement as h, Fragment, useRef, useState, useEffect, useLayoutEffect, useMemo, useCallback, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { COLLECTION_ALL_ID, COLLECTION_UNOWNED_ID, CONTEXT_MENU_WIDTH, CONTEXT_SWITCH_STORE_KEY, EDITOR_CONTEXT_PROVIDER, EXPLORER_MAX_RATIO, MINDMAP_END_COLOR_DEFAULT, MINDMAP_HEAD_COLOR_DEFAULT, MINDMAP_SPIN_BASE_DURATION_S, MINDMAP_SPIN_STOP_DURATION_S, MOBILE_HEADER_FALLBACK_H, MUSIC_CONTEXT_PROVIDER, PACKAGE_ID, PREVIEW_MAX, PREVIEW_MIN, SIDEBAR_COLLAPSED, SIDEBAR_MAX_FALLBACK, SIDEBAR_MAX_RATIO, SIDEBAR_MIN, TREE_MAX, TREE_MIN, WORKSPACE_GROUP_BY_DEFAULT } from './constants.js'
 import { installLocaleService, translate, useLocaleText } from './locale/index.js'
@@ -540,17 +540,17 @@ export function mountStudio(ctx) {
       })
     }, 'workspace-studio: renderer remote faces')
   })
-  /* Office 鈫?PDF conversion face for the document preview: the harness Host provider owns
+  /* Office → PDF conversion face for the document preview: the harness Host provider owns
      LibreOffice, its bounded queue and its content cache; this bundle only asks for the
-     bytes. Installed under its own service, so the face appears whenever `remote.officeToPdf`
-     does (and stays absent 鈥?the view then reports "unavailable" 鈥?when the Host does not
+     bytes. Installed under its own service, so the face appears whenever `remote.officeKit`
+     does (and stays absent — the view then reports "unavailable" — when the Host does not
      mount it). A missing or renamed method must resolve to no face at all: calling it throws
      SYNCHRONOUSLY inside the view's effect and the harness root error boundary replaces the layout. */
-  ctx.inject(['remote', 'remote.officeToPdf'], scope => {
+  ctx.inject(['remote', 'remote.officeKit'], scope => {
     scope.effect(() => {
       const remote = scope.get('remote')
       if (remote === undefined) return undefined
-      const office = remote.officeToPdf
+      const office = remote.officeKit
       if (office === undefined || office === null) return undefined
       if (typeof office.render !== 'function') return undefined
       const safe = call => (...args) => Promise.resolve().then(() => call(...args)).catch((error) => {
@@ -822,6 +822,7 @@ export function mountStudio(ctx) {
        ThemePresenter constructs DOM immediately, so it must too. */
     if (typeof document === 'undefined') return undefined
     const presenter = new ThemePresenter()
+    presenter.start()
     presenter.apply(ctx.theme.getTheme())
     const off = ctx.on('theme/change', snapshot => presenter.apply(snapshot))
     return () => {
@@ -830,5 +831,3 @@ export function mountStudio(ctx) {
     }
   }, 'workspace-studio: theme presenter')
 }
-
-

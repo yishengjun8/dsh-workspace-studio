@@ -34,25 +34,20 @@ export const name = 'workspace-studio'
 /** Host services required by the workspace browser route. */
 export const inject = ['webServer', 'workspaceRegistry', 'sessions']
 
-/* The invocation's extra trust authorities come from a harness service whose name moved in the
-   0.2.1-alpha.1 Web profile: `webRuntime` was replaced by `webStartup`
-   (harness docs/upgrade-guide/v0.2.1-alpha.1/web-listener-trust-config). Neither name may be listed
-   in `inject`: a row injecting a service its harness never provides waits forever, so the plugin
-   would silently never activate. Both are read lazily instead, newest first, and a harness offering
-   neither contributes no extra authority — the loopback/bind fence in http.js still applies, so this
-   degrades to "only local browsers reach the API", never to an open or a dead plugin. */
+/* The invocation's extra trust authorities come from the Web startup row's `webStartup` service.
+   It is read lazily because a row injecting a service its harness never provides waits forever, so
+   the plugin would silently never activate. A composition without it contributes no extra authority
+   — the loopback/bind fence in http.js still applies, so this degrades to "only local browsers reach
+   the API", never to an open or a dead plugin. */
 function trustedHostsOf(ctx) {
-  for (const service of ['webStartup', 'webRuntime']) {
-    let candidate
-    try {
-      candidate = ctx.get(service)
-    } catch {
-      continue
-    }
-    const hosts = candidate === null || candidate === undefined ? undefined : candidate.trustedHosts
-    if (Array.isArray(hosts)) return [...hosts]
+  let candidate
+  try {
+    candidate = ctx.get('webStartup')
+  } catch {
+    return []
   }
-  return []
+  const hosts = candidate === null || candidate === undefined ? undefined : candidate.trustedHosts
+  return Array.isArray(hosts) ? [...hosts] : []
 }
 
 /** Host-side limits. All bounds are deployment-configurable in cordis.patch.yml. */
@@ -372,26 +367,26 @@ async function refreshMindmapDocLoad(ctx, persistence, doc) {
   /* `refresh` flags ride along so the GET route can seed the sync cache with the same policy the sync settle uses (clean + persisted doc only). `warnings` MUST ride along too: the seed guard requires the array (and rejects non-clean refreshes) — without it the seed silently no-ops on every reopen. */
   return { doc: result, warnings: refresh.warnings, refresh: { changed: refresh.changed, wrote, adoptIncomplete: refresh.adoptIncomplete, warnings: refresh.warnings } }
 }
-async function handleRequest(ctx, config, writeQueues, req, res, permissions) {
-  const url = new URL(req.url ?? '/', 'http://127.0.0.1')
-  /* The HTML-preview "site" byte route is TOKEN-gated instead of fence-gated (see site.js): the
-     preview frame is an opaque origin, so its subresource requests are legitimately `cross-site`
-     and the shared fence refuses them by design. Nothing else changes: every other route keeps the
-     fence, and this one only ever reads inside the confinement root its token was minted for. */
-  if (isSiteRequest(url.pathname, API_PREFIX)) {
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      sendError(req, res, 405, 'method-not-allowed', '该接口只允许 GET, HEAD 请求', { allow: 'GET, HEAD' })
-      return
-    }
-    try {
-      await handleSiteRequest(req, res, url, API_PREFIX, config)
-    } catch (error) {
-      const failure = normalizeFailure(error)
-      if (failure.status === 500) ctx.logger.warn(error instanceof Error ? error : new Error(String(error)))
-      sendError(req, res, failure.status, failure.code, failure.message, undefined, failure.data)
-    }
+/* Serve the token-gated HTML-preview site bytes. This runs from the webserver/request middleware,
+   before route admission, because the opaque preview frame's subresource requests are legitimately
+   `cross-site` and the new WebServer admission (plus Connection's source fence) refuses them by
+   design. The token remains the access control; the handler only ever reads inside its confinement
+   root. */
+async function handleSiteOnly(ctx, config, req, res, url) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    sendError(req, res, 405, 'method-not-allowed', '该接口只允许 GET, HEAD 请求', { allow: 'GET, HEAD' })
     return
   }
+  try {
+    await handleSiteRequest(req, res, url, API_PREFIX, config)
+  } catch (error) {
+    const failure = normalizeFailure(error)
+    if (failure.status === 500) ctx.logger.warn(error instanceof Error ? error : new Error(String(error)))
+    sendError(req, res, failure.status, failure.code, failure.message, undefined, failure.data)
+  }
+}
+async function handleRequest(ctx, config, writeQueues, req, res, permissions) {
+  const url = new URL(req.url ?? '/', 'http://x')
   if (!isTrustedRequest(req, trustedHostsOf(ctx))) {
     sendError(req, res, 403, 'request-not-trusted', '请求来源未获授权')
     return
@@ -996,13 +991,37 @@ export function apply(ctx, config) {
     () => () => permissions.dispose(),
     'workspace-studio: permission gate teardown',
   )
+  /* The site route must be handled before WebServer route admission: its opaque preview frame
+     sends cross-site subresource requests that the default authenticated route policy (and
+     Connection's source fence) reject. The token itself is still the only capability accepted. */
+  ctx.effect(
+    () => ctx.on('webserver/request', async (req, res, next) => {
+      const url = new URL(req.url ?? '/', 'http://x')
+      if (!isSiteRequest(url.pathname, API_PREFIX)) return next()
+      await handleSiteOnly(ctx, config, req, res, url)
+    }),
+    'workspace-studio: preview site request',
+  )
   ctx.effect(
     () => ctx.webServer.register({
       kind: 'prefix',
       path: API_PREFIX,
+      auth: 'required',
       handler: (req, res) => handleRequest(ctx, config, writeQueues, req, res, permissions),
     }),
     'workspace-studio: workspace API',
+  )
+  /* The tab this route serves is opened from Desktop's system browser, which carries none of the
+     Desktop Host's credentials. It keeps the plugin's own loopback/Host/Origin fence and sandbox CSP;
+     all other API routes keep the default authenticated policy. */
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: 'exact',
+      path: `${API_PREFIX}/raw`,
+      auth: 'anonymous',
+      handler: (req, res) => handleRequest(ctx, config, writeQueues, req, res, permissions),
+    }),
+    'workspace-studio: raw browser view',
   )
   /* Executable-file runner: nothing it spawned may outlive the Host (a plugin teardown, a restart,
      or a dsh shutdown would otherwise leave orphaned build/deploy processes behind). */
@@ -1050,5 +1069,3 @@ export function apply(ctx, config) {
   })
   ctx.effect(() => () => resetMusicJobs(), 'workspace-studio: music job bridge teardown')
 }
-
-

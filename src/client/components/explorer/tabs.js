@@ -1,7 +1,7 @@
 import { createElement as h } from 'react'
 import { translate } from '../../locale/index.js'
 import { DISK_STATE_CLEAN, DISK_STATE_CONFLICT, DISK_STATE_GONE, DISK_STATE_STALE } from '../../constants.js'
-import { isFixedSlotTab, isMusicTab, isPermissionTab, isPlanTab, isReviewTab, isSyntheticTab, isTemporaryTab } from '../../preview-tabs.js'
+import { isFixedSlotTab, isMindmapTab, isMusicTab, isPermissionTab, isPlanTab, isReviewTab, isSyntheticTab, isTemporaryTab } from '../../preview-tabs.js'
 import { getRunEntry, useRunVersion } from '../../run-store.js'
 import { IconCloseWin10, IconPinVscode } from '../../icons.js'
 
@@ -67,10 +67,14 @@ export function PreviewTabs({ tabs, activePath, bottom, draggingPath, dropIndex,
   for (const tab of tabs) (isFixedSlotTab(tab) ? fixedTabs : movableTabs).push(tab)
   const nodes = []
   const renderTab = (tab, draggable) => {
-    /* A synthetic tab's path addresses a map, a plan, or a change review, not a file: its label is its name, never the path. */
+    /* A synthetic tab's path addresses a map, a plan, or a change review, not a file: its full
+       title is its name, never the path. Fixed capsules show a short label, but keep this title. */
     const tabTitle = isSyntheticTab(tab) ? tab.name : tab.path
     const fixedLabelKey = FIXED_SLOT_LABEL_KEYS[tab.kind]
     const tabLabel = fixedLabelKey === undefined ? tab.name : translate(fixedLabelKey)
+    /* The map capsule is permanent in map mode, so it has no close control. The other fixed
+       capsules (permissions, music workshop) keep their close button. */
+    const closeAllowed = !isMindmapTab(tab)
     return h('div', {
       className: 'dsh-ws-preview-tab',
       'data-active': tab.path === activePath || undefined,
@@ -167,15 +171,17 @@ export function PreviewTabs({ tabs, activePath, bottom, draggingPath, dropIndex,
           title: translate('tab.unpin'),
           type: 'button',
         }, h(IconPinVscode))
-        : h('button', {
-          'aria-label': translate('tab.closeAria', { name: tab.name }),
-          className: 'dsh-ws-preview-tab-close',
-          /* A dirty tab is close-guarded only while editable: a non-editable file with a leftover draft has no save/cancel path, so its close stays enabled. */
-          disabled: (tab.dirty && tab.editing !== false) || tab.saving || undefined,
-          onClick: event => { event.stopPropagation(); onClose(tab.path) },
-          title: (tab.dirty && tab.editing !== false) || tab.saving ? translate('tab.close.title') : translate('tab.close'),
-          type: 'button',
-        }, h(IconCloseWin10)),
+        : closeAllowed
+          ? h('button', {
+            'aria-label': translate('tab.closeAria', { name: tab.name }),
+            className: 'dsh-ws-preview-tab-close',
+            /* A dirty tab is close-guarded only while editable: a non-editable file with a leftover draft has no save/cancel path, so its close stays enabled. */
+            disabled: (tab.dirty && tab.editing !== false) || tab.saving || undefined,
+            onClick: event => { event.stopPropagation(); onClose(tab.path) },
+            title: (tab.dirty && tab.editing !== false) || tab.saving ? translate('tab.close.title') : translate('tab.close'),
+            type: 'button',
+          }, h(IconCloseWin10))
+          : null,
     )
   }
   /* Fixed slots live in their own stickily positioned group: the scrollable strip can move the

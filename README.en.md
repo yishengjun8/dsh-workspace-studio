@@ -20,7 +20,7 @@ The preview pane sits left of the chat by default and can move to the right in s
 |---|---|
 | 🧭 **Three-pane workspace** | Sidebar, preview / editor, and chat on one screen; move the preview to the right, keep the chat usable, and open tool details in a right-side drawer. |
 | 🗂️ **File tree & search** | Directory tree, content / name search, Git / SVN status, changes-only and ignored filters; create from the tree header, rename / copy / move / delete from the context menu. |
-| 📑 **Preview tabs** | Per-session restore, pin, drag to reorder, **split into top and bottom panes**; the fixed capsules show **Mind map / Permissions / Music** and stay sticky at the far left (tooltips keep the real titles; visible while the strip scrolls; no pin menu and never closed by Close Other Tabs); dedicated renderers for Markdown / HTML / images / PDF / Office. |
+| 📑 **Preview tabs** | Per-session restore, pin, drag to reorder, **split into top and bottom panes**; the fixed capsules show **Mind map / Permissions / Music** and stay sticky at the far left (tooltips keep the real titles; visible while the strip scrolls; no pin menu and never closed by Close Other Tabs; the mind-map capsule has no close button and stays visible in map mode); dedicated renderers for Markdown / HTML / images / PDF / Office. |
 | ✏️ **Edit on open** | CodeMirror 6, 14 encodings, staging drafts, three-way merge on save; diff marks plus a scrollbar change ruler, and **never a silent overwrite**. |
 | 🏃 **Run console** | Run scripts and `.exe` files in the lower half of the preview with live stdout / stderr; interpreters are configurable per file or per extension. |
 | 🛡️ **Command file permissions** | Analyze which files an Agent `bash` / `pwsh` command will write before it runs; prompt for unrecorded targets, persist grants. **New sessions / mind maps are paused by default**; resume a scope on its File modification permissions page. |
@@ -151,7 +151,7 @@ UI state is stored per page origin (localStorage); drafts, mind maps, collection
 
 ## 📦 Compatibility
 
-- Current development baseline: Harness `0.2.2-rc.5` (local Web checkout). The Desktop app bundles its own dsh version; the first verified build was `0.2.0-rc.2`, and the same artifact remains compatible.
+- Current development baseline: Harness `0.3.0-rc.2` (local Web checkout). Only a matching `0.3.0-rc.2` or newer 0.3.x DSH is supported; the Desktop app must use a build with the same DSH version.
 - Requires Harness to provide `conversation.input.dock`, the session send service, `ctx.sidebarRight.openResource`, and `ctx.sessions.fork`; these seams are encapsulated in the plugin, so a Harness upgrade usually only needs a plugin update.
 - Requires the shell to provide the `@deepseek-ai/dsh-client-ui-primitives` platform seed (`CodeBlock` / `MarkdownText`, etc.).
 
@@ -167,7 +167,7 @@ Commit the rebuilt artifacts: Git installs and the plugin updater consume `lib/`
 
 ## ⚠️ Caveats
 
-- Office previews depend on Harness's `officeToPdf` service and a local LibreOffice installation; the tab explains when the service is missing.
+- Office previews depend on Harness's `officeKit` service and a local LibreOffice installation; the tab explains when the service is missing.
 - Diff marks are skipped for very large files (over 20,000 lines or 2 MB) or an unreadable baseline; the scrollbar ruler only works in Chromium-based browsers.
 - The Music Workshop does not support MP3 yet; v1 / v2 scores no longer open; an offline WAV render cannot be cancelled.
 - Deleting a mind-map card or archiving the whole map has no restore path for the original sessions.

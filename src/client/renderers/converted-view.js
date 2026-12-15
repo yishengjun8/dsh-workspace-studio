@@ -3,7 +3,7 @@
  * Two sources, one presentation: `kind === 'pdf'` reads the file's own bytes through the
  * workspace-files Remote (`readBytes`, which never rejects binary content); `kind === 'office'`
  * asks the harness Host provider to convert a doc/docx/ppt/pptx/xls/xlsx source through the
- * `officeToPdf` Remote (LibreOffice, bounded queue, content-addressed cache) into PDF bytes.
+ * `officeKit` Remote (LibreOffice, bounded queue, content-addressed cache) into PDF bytes.
  *
  * The bytes become one blob URL handed to the browser's own PDF viewer, which keeps zoom, paging,
  * text selection and printing without pulling a PDF engine into this bundle. Nothing here touches

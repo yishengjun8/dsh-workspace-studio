@@ -11,11 +11,14 @@ export function EditorContextPrefix({ useEditorContext, useSessions, toggle, ens
   useLayoutEffect(() => {
     const row = rowRef.current
     if (row === null) return
-    const parent = row.parentElement
+    const item = row.closest('[data-slot-item]')
+    if (item === null) return
+    const parent = item.parentElement
     if (parent === null) return
     const updateGap = () => {
-      const prev = row.previousElementSibling
-      setQueueDockGap(prev instanceof HTMLElement && prev.hasAttribute('data-queue-dock') ? 9 : 0)
+      const prev = item.previousElementSibling
+      setQueueDockGap(prev instanceof HTMLElement
+        && (prev.hasAttribute('data-queue-dock') || prev.querySelector('[data-queue-dock]') !== null) ? 9 : 0)
     }
     updateGap()
     const observer = new MutationObserver(updateGap)
@@ -328,11 +331,11 @@ function stripLeadingEnvelope(root, context) {
 
 function findEditorContextContent(candidate) {
   for (let current = candidate; current instanceof HTMLElement; current = current.parentElement) {
-    if (current.parentElement?.parentElement?.hasAttribute('data-time-hover-root')) return current
-    /* Pending steering messages have no data-time-hover-root ancestor, so without this branch a split envelope never folds. */
+    /* Pending steering messages need this branch so a split envelope still folds. */
     if (current.parentElement?.parentElement?.hasAttribute('data-pending-steering')) return current
   }
-  /* The harness reshaped user rows (data-time-hover-root became data-actions-reveal), so descend the row container to the bubble instead of rewriting the whole row; cap the depth so a deeper DOM reshape fails safe. */
+  /* Descend the row container to the bubble instead of rewriting the whole row; cap the depth so a
+     deeper DOM reshape fails safe. */
   if (!(candidate instanceof HTMLElement)
     || (!candidate.hasAttribute('data-chat-flow-kind') && !candidate.hasAttribute('data-pending-steering'))) {
     return candidate instanceof HTMLElement ? candidate : null

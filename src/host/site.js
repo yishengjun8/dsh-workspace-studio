@@ -2,12 +2,14 @@
  *  frame resolve EVERY relative URL of the previewed document natively.
  *
  *  Why it exists: the frame is a unique (opaque) origin and cannot use the plugin API — a subresource
- *  request from it carries `Sec-Fetch-Site: cross-site`, which the shared trust fence rejects by
- *  design. The preview therefore mints its own capability: an unguessable token bound to one
- *  document's directory, injected as `<base href="/workspace-studio/api/site/<token>/">`, through
- *  which the browser fetches images, CSS, scripts, fonts, media and runtime-constructed URLs. The
- *  token is the access control (it never leaves the preview frame's srcdoc), reads are GET/HEAD-only,
- *  and every path stays inside the confinement root recorded at mint time. */
+ *  request from it carries `Sec-Fetch-Site: cross-site`, which both the shared trust fence and the
+ *  WebServer's authenticated route admission reject by design. The preview therefore mints its own
+ *  capability: an unguessable token bound to one document's directory, injected as
+ *  `<base href="/workspace-studio/api/site/<token>/">`, through which the browser fetches images,
+ *  CSS, scripts, fonts, media and runtime-constructed URLs. The token is the access control (it
+ *  never leaves the preview frame's srcdoc), reads are GET/HEAD-only, and every path stays inside
+ *  the confinement root recorded at mint time. The Host serves it from the webserver/request
+ *  middleware, before route admission. */
 import { randomBytes } from 'node:crypto'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { realpath } from 'node:fs/promises'
@@ -143,9 +145,9 @@ export async function mintPreviewSite(ctx, apiPrefix, workspaceId, documentPath)
 }
 
 /**
- * Serve one preview-site read. Deliberately NOT behind the shared trust fence: the opaque preview
- * frame's subresource requests are inherently `cross-site`, and the token is the capability that
- * authorises them.
+ * Serve one preview-site read. Deliberately handled before WebServer route admission and the shared
+ * trust fence: the opaque preview frame's subresource requests are inherently `cross-site`, and the
+ * token is the capability that authorises them.
  * @returns true when the request was handled here.
  */
 export async function handleSiteRequest(req, res, url, apiPrefix, config) {

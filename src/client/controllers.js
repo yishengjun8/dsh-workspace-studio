@@ -203,33 +203,23 @@ export function recentWorkspaceIdOf(items, sessionsById) {
   return selected
 }
 
-/* Show a session in the main view. The harness gave navigation to the view owner
-   (ui-workspace's `uiWorkspace` service), so the new path is tried first and the older
-   `ctx.sessions.open` second (migration table: dev-notes §26); a build with neither throws
-   instead of leaving a silently dead click. `reflect.get` reads a service without an inject
-   declaration — `uiWorkspace` must stay optional, since older builds do not provide it. */
+/* Show a session in the main view through the view owner's `uiWorkspace` service. `reflect.get`
+   reads it without an inject declaration; a missing service throws instead of leaving a silently
+   dead click. */
 export function openHarnessSession(ctx, sessionId) {
   const id = String(sessionId)
   const uiWorkspace = ctx.reflect?.get?.('uiWorkspace', false)
-  if (uiWorkspace !== null && uiWorkspace !== undefined
-    && typeof uiWorkspace.openSession === 'function') {
-    uiWorkspace.openSession(id)
-    return
+  if (uiWorkspace === null || uiWorkspace === undefined
+    || typeof uiWorkspace.openSession !== 'function') {
+    throw new Error(translate('error.noSessionOpenApi'))
   }
-  const sessions = ctx.get('sessions')
-  if (sessions !== null && sessions !== undefined && typeof sessions.open === 'function') {
-    sessions.open(id)
-    return
-  }
-  throw new Error(translate('error.noSessionOpenApi'))
+  uiWorkspace.openSession(id)
 }
 
-/* Attachment ids live under a harness-owned field name (0.1.7 renamed
-   InputState.imageIds to attachmentIds). An unrecognized shape answers null, so the
-   empty-draft gate hands the gesture back to the harness seam — never let a drifted
-   snapshot shape throw inside a submit. */
+/* An unrecognized attachment shape answers null, so the empty-draft gate hands the gesture back to
+   the harness seam — never let a drifted snapshot shape throw inside a submit. */
 function attachmentIdsOf(state) {
-  const ids = state?.attachmentIds ?? state?.imageIds
+  const ids = state?.attachmentIds
   return Array.isArray(ids) ? ids : null
 }
 
@@ -272,8 +262,10 @@ export class PromptContextBridge {
     this.conversation = conversation
     this.originalSendSession = originalSendSession
     const bridge = this
-    const wrappedSendSession = async function sendSessionWithEditorContext(session, text, imageIds, mode) {
-      return bridge.sendSessionWithEditorContext(session, text, imageIds, mode)
+    const wrappedSendSession = async function sendSessionWithEditorContext(
+      session, text, attachmentIds, mode, signal, accept,
+    ) {
+      return bridge.sendSessionWithEditorContext(session, text, attachmentIds, mode, signal, accept)
     }
     Object.defineProperty(wrappedSendSession, SEND_SESSION_BRIDGE_MARKER, { value: true })
     /* Record the true original on the wrapper so an overlapping re-install unwraps instead of recursing. */
@@ -318,12 +310,14 @@ export class PromptContextBridge {
       bridge.wrappedSendSession = undefined
     }
   }
-  async sendSessionWithEditorContext(session, text, imageIds, mode) {
+  async sendSessionWithEditorContext(session, text, attachmentIds, mode, signal, accept) {
     const sessionId = String(session.sessionId)
     if (!this.directSession(sessionId)) {
-      if (text === '' && imageIds.length === 0) return
+      if (text === '' && attachmentIds.length === 0) return
       if (this.conversation === undefined || this.originalSendSession === undefined) return
-      return this.originalSendSession.call(this.conversation, session, text, imageIds, mode)
+      return this.originalSendSession.call(
+        this.conversation, session, text, attachmentIds, mode, signal, accept,
+      )
     }
     let context
     try {
@@ -332,16 +326,25 @@ export class PromptContextBridge {
       this.notify(sessionId, error)
       throw error
     }
-    return this.enqueue(sessionId, async (signal) => {
-      if (signal.aborted || this.conversation === undefined || this.originalSendSession === undefined) throw new Error(translate('context.canceled'))
+    return this.enqueue(sessionId, async (ownSignal) => {
+      /* ownSignal only bounds this wrapper's own work (the context render and the queue slot).
+         The Host prompt must receive the caller's signal unchanged: the queue controller aborts
+         after this operation settles, while the prompt's admission round-trip can still be in
+         flight, and cancelling it there would surface as gateway/cancelled. */
+      const renderSignal = signal === undefined || signal === null ? ownSignal : AbortSignal.any([ownSignal, signal])
+      if (renderSignal.aborted || this.conversation === undefined || this.originalSendSession === undefined) {
+        throw new Error(translate('context.canceled'))
+      }
       /* The music workshop's envelope rides the same message: it is what tells the model a
          workshop is open, which track is selected, and that the music tools may be used. */
       const music = musicChatEnvelope(sessionId)
       if (context === undefined && music === null) {
-        if (text === '' && imageIds.length === 0) return
-        return this.originalSendSession.call(this.conversation, session, text, imageIds, mode)
+        if (text === '' && attachmentIds.length === 0) return
+        return this.originalSendSession.call(
+          this.conversation, session, text, attachmentIds, mode, signal, accept,
+        )
       }
-      const rendered = context === undefined ? '' : await this.renderEnvelope(sessionId, context, signal)
+      const rendered = context === undefined ? '' : await this.renderEnvelope(sessionId, context, renderSignal)
       const parts = []
       if (rendered !== '') parts.push(rendered)
       if (music !== null) parts.push(music)
@@ -370,7 +373,9 @@ export class PromptContextBridge {
         range: display.range,
       }))
       try {
-        return await this.originalSendSession.call(this.conversation, session, combined, imageIds, mode)
+        return await this.originalSendSession.call(
+          this.conversation, session, combined, attachmentIds, mode, signal, accept,
+        )
       } catch (error) {
         discardEditorContextDisplay(displayHandle)
         throw error
@@ -507,7 +512,8 @@ export class PromptContextBridge {
       /* Empty-draft sends carry context only: the harness submit machine rejects an
          empty draft, so this bridge owns that gesture (⌘/Ctrl+Enter steering included).
          A drifted snapshot shape hands the gesture back to the harness instead of throwing. */
-      const sendContextOnlyIfIdle = (mode) => {
+      const sendContextOnlyIfIdle = (mode, allowEmpty) => {
+        if (allowEmpty === true) return false
         try {
           const state = input.state.getSnapshot()
           if (typeof state?.draft !== 'string' || state.draft.trim() !== '') return false
@@ -521,13 +527,13 @@ export class PromptContextBridge {
           return false
         }
       }
-      const wrapper = function submitWithEditorContext(mode = 'queue') {
-        if (sendContextOnlyIfIdle(mode)) return
+      const wrapper = function submitWithEditorContext(mode = 'queue', source, allowEmpty) {
+        if (sendContextOnlyIfIdle(mode, allowEmpty)) return
         /* A slash command's claim transaction bypasses sendSession, so the adjudicator
            is patched here — the one moment the composer is certainly mounted, so
            resolving the resident controller cannot prewarm a session the user never opened. */
         if (bridge.editorContexts.active(id)) bridge.patchCommandAdjudication(id, patch)
-        return original.call(input, mode)
+        return original.call(input, mode, source, allowEmpty)
       }
       const steerWrapper = function steerQueueWithEditorContext() {
         return sendContextOnlyIfIdle('steer') ? undefined : originalSteerQueue.call(input)

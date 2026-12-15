@@ -32,7 +32,7 @@ export function useRemoteFaces() {
 }
 
 /* Office conversion face, kept in its own store: the harness mounts it under a
-   different service (`remote.officeToPdf`) that activates independently of
+   different service (`remote.officeKit`) that activates independently of
    `remote.workspaceFiles`, so one store per service keeps either install from
    clobbering the other (and keeps `undefined` meaning exactly "not available",
    which is what the views check before every call). */
