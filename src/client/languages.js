@@ -22,6 +22,7 @@ import { ruby } from '@codemirror/legacy-modes/mode/ruby'
 import { toml } from '@codemirror/legacy-modes/mode/toml'
 import { dockerFile } from '@codemirror/legacy-modes/mode/dockerfile'
 import { clike, c as clikeC } from '@codemirror/legacy-modes/mode/clike'
+import { languageLabelFor } from './language-catalog.js'
 export const tokenHighlight = HighlightStyle.define([
   { tag: tags.comment, color: 'var(--shiki-token-comment)' },
   { tag: [tags.keyword, tags.modifier, tags.operatorKeyword], color: 'var(--shiki-token-keyword)' },
@@ -314,38 +315,39 @@ const pythonImportModules = Prec.highest(ViewPlugin.fromClass(class {
   }
 }, { decorations: (v) => v.decorations }))
 
-const PLAIN_LANGUAGE = Object.freeze({ label: 'text', extension: [] })
 export const language = (label, extension) => Object.freeze({ label, extension })
-const JS_LANGUAGE = language('js', javascript())
-const JSX_LANGUAGE = language('jsx', javascript({ jsx: true }))
-const TS_LANGUAGE = language('ts', javascript({ typescript: true }))
-const TSX_LANGUAGE = language('tsx', javascript({ typescript: true, jsx: true }))
-const JSON_LANGUAGE = language('json', json())
-const HTML_LANGUAGE = language('html', html())
-const CSS_LANGUAGE = language('css', css())
-const MARKDOWN_LANGUAGE = language('md', markdown())
-const PYTHON_LANGUAGE = language('py', [python(), pythonImportModules])
-const SQL_LANGUAGE = language('sql', sql())
-const XML_LANGUAGE = language('xml', xml())
-const YAML_LANGUAGE = language('yaml', yaml())
+const languageForFile = (name, extension) => language(languageLabelFor(name), extension)
+const PLAIN_LANGUAGE = languageForFile('', [])
+const JS_LANGUAGE = languageForFile('file.js', javascript())
+const JSX_LANGUAGE = languageForFile('file.jsx', javascript({ jsx: true }))
+const TS_LANGUAGE = languageForFile('file.ts', javascript({ typescript: true }))
+const TSX_LANGUAGE = languageForFile('file.tsx', javascript({ typescript: true, jsx: true }))
+const JSON_LANGUAGE = languageForFile('file.json', json())
+const HTML_LANGUAGE = languageForFile('file.html', html())
+const CSS_LANGUAGE = languageForFile('file.css', css())
+const MARKDOWN_LANGUAGE = languageForFile('file.md', markdown())
+const PYTHON_LANGUAGE = languageForFile('file.py', [python(), pythonImportModules])
+const SQL_LANGUAGE = languageForFile('file.sql', sql())
+const XML_LANGUAGE = languageForFile('file.xml', xml())
+const YAML_LANGUAGE = languageForFile('file.yaml', yaml())
 /* C uses the legacy clike C mode (not the C++ Lezer parser) so C++-only constructs are not highlighted with C++ semantics in .c/.h files. */
-const C_LANGUAGE = language('c', StreamLanguage.define(clikeC))
-const CPP_LANGUAGE = language('c++', cpp())
-const JAVA_LANGUAGE = language('java', java())
-const RUST_LANGUAGE = language('rust', rust())
-const PHP_LANGUAGE = language('php', php())
-const GO_LANGUAGE = language('go', go())
-const SHELL_LANGUAGE = language('sh', StreamLanguage.define(shell))
-const POWERSHELL_LANGUAGE = language('powershell', StreamLanguage.define(powerShell))
-const RUBY_LANGUAGE = language('ruby', StreamLanguage.define(ruby))
-const TOML_LANGUAGE = language('toml', StreamLanguage.define(toml))
-const DOCKER_LANGUAGE = language('docker', StreamLanguage.define(dockerFile))
-const MAKE_LANGUAGE = language('make', [])
-const TEXT_LANGUAGE = language('text', [])
-const SCSS_LANGUAGE = language('scss', CSS_LANGUAGE.extension)
-const LESS_LANGUAGE = language('less', CSS_LANGUAGE.extension)
-const MDX_LANGUAGE = language('mdx', MARKDOWN_LANGUAGE.extension)
-const INI_LANGUAGE = language('ini', [])
+const C_LANGUAGE = languageForFile('file.c', StreamLanguage.define(clikeC))
+const CPP_LANGUAGE = languageForFile('file.cpp', cpp())
+const JAVA_LANGUAGE = languageForFile('file.java', java())
+const RUST_LANGUAGE = languageForFile('file.rs', rust())
+const PHP_LANGUAGE = languageForFile('file.php', php())
+const GO_LANGUAGE = languageForFile('file.go', go())
+const SHELL_LANGUAGE = languageForFile('file.sh', StreamLanguage.define(shell))
+const POWERSHELL_LANGUAGE = languageForFile('file.ps1', StreamLanguage.define(powerShell))
+const RUBY_LANGUAGE = languageForFile('file.rb', StreamLanguage.define(ruby))
+const TOML_LANGUAGE = languageForFile('file.toml', StreamLanguage.define(toml))
+const DOCKER_LANGUAGE = languageForFile('dockerfile', StreamLanguage.define(dockerFile))
+const MAKE_LANGUAGE = languageForFile('makefile', [])
+const TEXT_LANGUAGE = languageForFile('.gitignore', [])
+const SCSS_LANGUAGE = languageForFile('file.scss', CSS_LANGUAGE.extension)
+const LESS_LANGUAGE = languageForFile('file.less', CSS_LANGUAGE.extension)
+const MDX_LANGUAGE = languageForFile('file.mdx', MARKDOWN_LANGUAGE.extension)
+const INI_LANGUAGE = languageForFile('file.ini', [])
 /* C# legacy mode: replicates the clike `csharp` export plus a C/C++-style '#' preprocessor hook so #if/#define/#region render as directives. */
 const csharpWords = (str) => {
   const obj = {}
@@ -390,7 +392,7 @@ const CSHARP_MODE = clike({
     '#': csharpDirectiveHook,
   },
 })
-const CS_LANGUAGE = language('cs', StreamLanguage.define(CSHARP_MODE))
+const CS_LANGUAGE = languageForFile('file.cs', StreamLanguage.define(CSHARP_MODE))
 
 const EXACT_LANGUAGES = Object.freeze({
   dockerfile: DOCKER_LANGUAGE,

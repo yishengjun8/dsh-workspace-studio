@@ -4,37 +4,15 @@ import { clamp, diffColorDefault, fileColorDefault, highlightPresetDefaultFor, v
 import { normalizePreviewSession, prunePreviewSessions, serializePreviewSession } from './preview-tabs.js'
 import { readPersistedState } from './persisted-state.js'
 import { normalizeRelativeDir } from './paths.js'
-import { MUSIC_DEFAULT_DIR } from '../shared/music-score.js'
+import { MUSIC_DEFAULT_DIR } from '../shared/music-defaults.js'
 
 // The persisted sidebar width lives with the explorer pane geometry
-// (EXPLORER_LAYOUT_STORE_KEY) and is rehydrated here; 0 means collapsed.
-// persisted-state.js owns the shape, so the value is canonical or absent — a
-// missing key falls back to the default width.
-function readPersistedSidebarWidth() {
+// (EXPLORER_LAYOUT_STORE_KEY) and is read by the studio when it hydrates the
+// boot layout store; 0 means collapsed. persisted-state.js owns the shape, so
+// the value is canonical or absent — a missing key falls back to the default.
+export function readStoredSidebarWidth() {
   const layout = readPersistedState(EXPLORER_LAYOUT_STORE_KEY)
   return layout === null ? SIDEBAR_DEFAULT : layout.sidebar
-}
-export function createLayoutStore() {
-  return defineStore({
-    init: () => ({
-      sidebar: readPersistedSidebarWidth(),
-      detailsOpen: false,
-      // Sidebar browsing region: 'sessions' = workspace/session browser; 'files' swaps the same region for the file tree.
-      view: 'sessions',
-      /* Selected global main panel (the harness's PanelInfo contract); the chat column renders the conversation whenever no panel is selected. */
-      panelInfo: { activePanelId: null },
-    }),
-    actions: {
-      setSidebar: (draft, width, max = SIDEBAR_MAX_FALLBACK) => { draft.sidebar = width === 0 ? 0 : clamp(width, SIDEBAR_MIN, max) },
-      toggleSidebar: (draft) => { draft.sidebar = draft.sidebar === 0 ? SIDEBAR_DEFAULT : 0 },
-      openDetails: (draft) => { draft.detailsOpen = true },
-      closeDetails: (draft) => { draft.detailsOpen = false },
-      setView: (draft, view) => { draft.view = view === 'files' ? 'files' : 'sessions' },
-      selectPanel: (draft, panelId) => {
-        draft.panelInfo = { activePanelId: panelId === null || panelId === undefined ? null : String(panelId) }
-      },
-    },
-  })
 }
 /* Explorer pane geometry shared by every session: file-tree width, preview width, and sidebar width (0 = collapsed). */
 export function createExplorerPaneStore() {
@@ -266,4 +244,3 @@ export function createExplorerSettingsStore() {
     },
   })
 }
-export class LayoutController { constructor(panelInfo){this.panelInfo=panelInfo} attach(actions){this.actions=actions} requireActions(){if(!this.actions)throw new Error('workspace-studio: root store actions are not attached');return this.actions} toggleSidebar(){this.requireActions().toggleSidebar()} openDetails(){this.requireActions().openDetails()} closeDetails(){this.requireActions().closeDetails()} /* The harness ILayout face this plugin's root layout must satisfy: panelInfo is the root store's central-panel selection, which global-panel plugins read through ctx.layout; selectPanel drives the main slot's entryKey; the right-panel verbs are no-ops because this layout has no rightbar track. */ selectPanel(panelId){this.requireActions().selectPanel(panelId)} beginNavigation(){return new AbortController().signal} openRightbar(){} closeRightbar(){} }

@@ -43,7 +43,7 @@ import { normalizePreviewSession, serializePreviewSession } from './preview-tabs
 import { normalizeContextSwitches } from './context-switches.js'
 import { hasMusicPrefs } from './music-prefs.js'
 import { normalizeRelativeDir } from './paths.js'
-import { MUSIC_DEFAULT_DIR } from '../shared/music-score.js'
+import { MUSIC_DEFAULT_DIR } from '../shared/music-defaults.js'
 /* Store keys of every format before the current one: deleted on load and never interpreted, so nothing here knows those shapes. */
 const LEGACY_STORE_KEYS = Object.freeze([
   'dsh.workspace.studio.preview-sessions.v1',
@@ -381,4 +381,3 @@ export function sanitizePersistedClientState(storage) {
     } catch { /* quota / private mode: the raw value stays, the defaults still apply */ }
   }
 }
-

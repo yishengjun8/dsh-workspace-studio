@@ -11,7 +11,7 @@
  */
 export const MUSIC_DOC_KIND = 'workspace-studio.music'
 export const MUSIC_DOC_VERSION = 3
-export const MUSIC_DEFAULT_DIR = 'music'
+export { MUSIC_DEFAULT_DIR } from './music-defaults.js'
 export const MUSIC_FILE_SUFFIX = '.music.json'
 export const MUSIC_DOC_MAX_BYTES = 768 * 1024
 export const MUSIC_DRUM_IDS = Object.freeze(['kick', 'snare', 'hat', 'open', 'clap', 'perc'])
@@ -807,5 +807,4 @@ export function scoreSeconds(doc) {
   const bars = clampInt(doc?.bars, MUSIC_BARS_MIN, MUSIC_BARS_MAX, 8)
   return barSeconds(doc?.bpm) * bars
 }
-
 

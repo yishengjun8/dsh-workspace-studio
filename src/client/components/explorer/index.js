@@ -39,13 +39,17 @@ import { isByteKind, isHtmlName, isImageName, isMarkdownName, isOfficeName, isPd
 import { isRunnableName } from '../../run-detect.js'
 import { setRunCollapsed, useRunEntry } from '../../run-store.js'
 import { PlanView } from '../../renderers/plan-view.js'
-import { MusicDock } from '../music/index.js'
+import { lazyComponent } from '../../lazy.js'
 import { composeMusicScore } from '../../../shared/music-score.js'
 import { normalizeMusicPrefs } from '../../music-prefs.js'
 import { ReviewView } from '../../renderers/review-view.js'
 import { PermissionPage } from '../permissions.js'
 import { usePendingPermissions } from '../../permission-store.js'
 import { shouldSkipPoll } from '../../poll-gate.js'
+
+/* The music workshop (sampler, roll, arrangement, export) is split from the explorer; it
+   arrives the first time a music tab actually renders its dock. */
+const MusicDock = lazyComponent(() => import('../../chunks/music.js'), 'MusicDock')
 
 /* Whether a preview tab has no file-tree row: a docked mind map, an opened plan or change
    review, or a file OUTSIDE the workspace. It selects nothing and is never revealed —
@@ -2910,8 +2914,6 @@ export function WorkspaceExplorer({
     ),
   )
 }
-
-
 
 
 

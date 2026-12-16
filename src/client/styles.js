@@ -2402,8 +2402,15 @@ body[data-ds-dark-theme] .dsh-ws-music-select{color-scheme:dark}
 .dsh-ws-panes[data-split] .dsh-ws-pane:not([data-focused]) .dsh-ws-preview-tab[data-fixed-slot][data-active]{border-color:color-mix(in srgb,var(--dsh-ws-fixed-accent) 26%,transparent);background:color-mix(in srgb,var(--dsh-ws-fixed-accent) 7%,transparent);color:var(--dsw-alias-label-secondary)}
 .dsh-ws-panes[data-split] .dsh-ws-pane:not([data-focused]) .dsh-ws-preview-tab[data-fixed-slot][data-active] .dsh-ws-preview-tab-mindmap,.dsh-ws-panes[data-split] .dsh-ws-pane:not([data-focused]) .dsh-ws-preview-tab[data-fixed-slot][data-active] .dsh-ws-preview-tab-permissions,.dsh-ws-panes[data-split] .dsh-ws-pane:not([data-focused]) .dsh-ws-preview-tab[data-fixed-slot][data-active] .dsh-ws-preview-tab-music{background:color-mix(in srgb,var(--dsh-ws-fixed-accent) 14%,transparent);color:var(--dsh-ws-fixed-ink)}
 .dsh-ws-panes[data-split] .dsh-ws-pane:not([data-focused]) .dsh-ws-preview-tab[data-fixed-slot][data-active] .dsh-ws-preview-tab-close{color:inherit}
+/* On-demand feature chunks keep their loading and failure state inside the pane they occupy. */
+.dsh-ws-lazy-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;flex:1;min-width:0;min-height:120px;padding:16px;color:var(--dsw-alias-label-secondary);font-size:12px;text-align:center}
+.dsh-ws-lazy-spinner{width:18px;height:18px;border:2px solid color-mix(in srgb,currentColor 20%,transparent);border-top-color:currentColor;border-radius:50%;animation:dsh-ws-lazy-spin .8s linear infinite}
+@keyframes dsh-ws-lazy-spin{to{transform:rotate(360deg)}}
+.dsh-ws-lazy-title{font-weight:600;color:var(--dsw-alias-label-primary)}
+.dsh-ws-lazy-detail{max-width:100%;opacity:.8;word-break:break-word}
+.dsh-ws-lazy-retry{padding:3px 10px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-radius:6px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.dsh-ws-lazy-retry:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
 `
-
 
 
 

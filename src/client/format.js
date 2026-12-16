@@ -1,5 +1,5 @@
 import { translate } from './locale/index.js'
-import { languageFor } from './languages.js'
+import { languageLabelFor } from './language-catalog.js'
 
 /* Localized label of one file-color group; language-neutral names fall back to the constant label. */
 export function fileColorGroupLabel(group) {
@@ -224,7 +224,7 @@ export function readOnlyReason(preview) {
   return translate(READ_ONLY_REASON_KEYS[preview.readOnlyReason] ?? 'readonly.fallback')
 }
 
-export const fileLabel = name => languageFor(name).label
+export const fileLabel = name => languageLabelFor(name)
 export const clamp = (value, min, max) => {
   const rounded = Math.round(value)
   // NaN must not leak through Math.min/max into state; non-numeric input resolves to the lower bound.

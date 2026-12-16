@@ -14,7 +14,7 @@ import { TokenStatsRow } from './token-stats.js'
 import { useMindmapSummaryModels } from '../hooks/mindmap-summary-models.js'
 import { CommandPermissionCard } from './settings-permissions.js'
 import { normalizeRelativeDir } from '../paths.js'
-import { MUSIC_DEFAULT_DIR } from '../../shared/music-score.js'
+import { MUSIC_DEFAULT_DIR } from '../../shared/music-defaults.js'
 /* =====================================================================================
    Settings page skeleton: seven cards (维护与统计 / 浏览与预览 / 图标与高亮配色 /
    版本控制 / 导图 / 对话 / 解释器). Every row is the same three-column grid —

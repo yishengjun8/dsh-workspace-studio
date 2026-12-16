@@ -1,0 +1,20 @@
+{
+  "entry": "client.js",
+  "chunks": [
+    "client.controllers.js",
+    "client.dialogs.js",
+    "client.editor.js",
+    "client.explorer.js",
+    "client.format.js",
+    "client.interpreter-dialog.js",
+    "client.menu-dismiss.js",
+    "client.merge.js",
+    "client.mindmap-summary-models.js",
+    "client.mindmap.js",
+    "client.music-context.js",
+    "client.music.js",
+    "client.permission-store.js",
+    "client.settings.js",
+    "client.studio.js"
+  ]
+}

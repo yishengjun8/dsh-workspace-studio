@@ -8,6 +8,9 @@ export const zh = {
   'panel.chooseWorkspaceToBrowse': '选择工作区后可浏览文件',
   'panel.loadingWorkspaces': '正在加载工作区信息…',
   'panel.previewHint': '在文件树中选择文件以预览内容',
+  'lazy.loading': '正在加载…',
+  'lazy.failed': '加载失败',
+  'lazy.retry': '重试',
   'tree.loading': '正在读取…',
   'tree.empty': '空目录',
   'tree.symlink': '（符号链接）',
@@ -1646,6 +1649,5 @@ export const zh = {
   'tab.moveToPane': '移到另一栏',
   'tab.moveToPane.title': '把此标签移到另一栏',
 }
-
 
 

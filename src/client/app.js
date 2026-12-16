@@ -9,7 +9,7 @@ import { previewSnapshotFingerprint, selectStoredPreviewSession } from './previe
 import { readPersistedState, sanitizePersistedClientState } from './persisted-state.js'
 import { hydrateContextSwitches, pruneContextSwitches } from './context-switches.js'
 import { checkFileChange, createWorkspaceEntry, deleteDraft, deleteMindmapDoc, putFile, readDraft, renameWorkspaceEntry, requestDraftTree, requestJson, writeDraft } from './api.js'
-import { createExplorerPaneStore, createExplorerSettingsStore, createLayoutStore, createPreviewSessionStore, LayoutController } from './stores.js'
+import { createExplorerPaneStore, createExplorerSettingsStore, createPreviewSessionStore, readStoredSidebarWidth } from './stores.js'
 import { installChatModelService } from './chat-model.js'
 import { currentSessionOf, EditorContextController, openHarnessSession, PromptContextBridge, recentWorkspaceIdOf, selectWorkspaceForSession, workspaceOfSession } from './controllers.js'
 import { EditorContextPrefix, MusicContextPrefix, installEditorContextMessageCompactor } from './context-bridge.js'
@@ -25,10 +25,9 @@ import { MindmapSessionsPanel } from './mindmap/panel.js'
 import { MindmapHeaderButton } from './mindmap/overlay.js'
 import { ResizeHandle, SessionInlineRename, SidebarTopActions } from './components/menus.js'
 import { EmptyWorkspaceExplorer } from './components/explorer/empty.js'
-import { ExplorerSettingsSection } from './components/settings.js'
+import { lazyComponent } from './lazy.js'
 import { MobileHeaderControls, MobileHeroControls, MobileModeToggle } from './components/mobile.js'
 import { PermissionPrompt } from './components/permissions.js'
-import { WorkspaceExplorer } from './components/explorer/index.js'
 import { MindMapHost } from './mindmap/host.js'
 import { buildMindmapActions } from './mindmap-actions.js'
 import { useChatDropMask } from './hooks/chat-drop.js'
@@ -48,6 +47,12 @@ import { installOfficeFaces, installRemoteFaces } from './renderers/remote.js'
    commands (goal/plan/compact/鈥? from a table it owns; a client-registered command gets no
    glyph unless it brings one, so /init takes its row face from the same set. */
 import { IconDeliverDocRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+
+/* The middle column, its editor and the settings page are feature chunks: the shell and
+   the chat/sidebar must render before any of them arrive. The lazy wrappers keep the
+   existing component call sites and prop shapes unchanged. */
+const WorkspaceExplorer = lazyComponent(() => import('./chunks/explorer.js'), 'WorkspaceExplorer')
+const ExplorerSettingsSection = lazyComponent(() => import('./chunks/settings.js'), 'ExplorerSettingsSection')
 
 export function AppFrame(props) {
   const panels = props.useStore(state => state)
@@ -425,8 +430,7 @@ export function AppFrame(props) {
   const treePortalTarget = sidebarChrome?.files ?? null
   return h('div',{ref:viewportRef,className:'dsh-ws-viewport'},h('main',{className:'dsh-ws-frame','data-sidebar-collapsed':collapsed||undefined,'data-sidebar-files':filesActive||undefined,'data-resizing':resizing||undefined,'data-preview-right':settings.previewRight===true||undefined,style:{'--dsh-ws-preview':`${preview}px`,'--dsh-ws-sidebar':`${sidebar}px`,'--dsh-ws-row-height':`${settings.rowHeight}px`,'--dsh-ws-mobile-header-h':`${mobileHeaderHeight}px`,'--dsh-ws-mindmap-spin-duration':mindmapSpinDuration,...fileColorVars}},h('aside',{className:'dsh-ws-sidebar',ref:asideRef},props.renderSlot('sidebar',{collapsed,width:sidebar}),sidebarChrome?.top?createPortal(h(SidebarTopActions,{collapsed,view,width:sidebar,onSelectSessions:()=>{props.actions.setView('sessions')},onSelectFiles:()=>{if(collapsed)props.toggleSidebar();props.actions.setView('files')}}),sidebarChrome.top):null,sidebarChrome&&(sidebarChrome.groups.length>0?sidebarChrome.groups.map(group=>createPortal(h(MindmapSessionsPanel,{useSessions:props.useSessions,useWorkspaces:props.useWorkspaces,groupTitle:group.title,openSession:openMindmapSession,revealSession:revealSessionById}),group.container)):sidebarChrome.fallback?createPortal(h(MindmapSessionsPanel,{useSessions:props.useSessions,useWorkspaces:props.useWorkspaces,groupTitle:undefined,openSession:openMindmapSession,revealSession:revealSessionById}),sidebarChrome.fallback):null)),workspace?h(WorkspaceExplorer,{key:`${workspace.workspaceId}:${previewSessionId ?? 'workspace'}`,createEntry:props.createEntry,listDirectory:props.listDirectory,mindmapActions:props.mindmapActions,persistPreviewSession,previewSessionId,publishEditorContext,readFile:props.readFile,renameEntry:props.renameEntry,saveFile:props.saveFile,loadDraft:props.loadDraft,persistDraftFile:props.persistDraftFile,removeDraftFile:props.removeDraftFile,draftTree:props.draftTree,checkFileChange:props.checkFileChange,settingsStore:props.settingsStore,sessionCwdOf,storedPreviewSession,sessionTitle,sessionId,renameSession:props.renameSession,treePortalTarget,useSessions:props.useSessions,workspace}):h(EmptyWorkspaceExplorer,{loading:!workspaceReady,sessionTitle,treePortalTarget}),h(MindMapHost,{currentSession,mindmapActions:props.mindmapActions,previewSessionsStore:props.previewSessionsStore,settingsStore:props.settingsStore,useSessions:props.useSessions}),h('section',{className:'dsh-ws-chat',ref:chatSectionRef},props.renderSlot('main',{}, {entryKey:panels.panelInfo.activePanelId ?? 'conversation'}),chatDropActive?h('div',{className:'dsh-ws-chat-drop-mask',role:'presentation'},h('button',{'aria-label':translate('drop.closeAria'),className:'dsh-ws-chat-drop-close',onClick:()=>{chatDropSuppressed.current=true;setChatDropActive(false)},title:translate('drop.closeTitle'),type:'button'},'脳'),h('div',{className:'dsh-ws-chat-drop-card'},translate('drop.releaseImages'))):null),!collapsed?h(ResizeHandle,{label:translate('resize.sidebar'),left:sidebar,max:sidebarMax,min:SIDEBAR_MIN,onDragging:setResizing,onResize:width=>props.actions.setSidebar(width,sidebarMax),value:sidebar}):null,h(ResizeHandle,{label:translate('resize.preview'),left:settings.previewRight===true?Math.max(0,viewportWidth-preview):previewBoundary,max:previewMax,min:PREVIEW_MIN,onDragging:setResizing,onResize:width=>props.explorerPaneStore.actions.setPreview(width,previewMax),value:preview,invert:settings.previewRight===true||undefined}),h('aside',{className:'dsh-ws-details','data-closed':!panels.detailsOpen||!detailsCapable||undefined},h(props.SessionProvider,null,props.renderSlot('details',{}))),mobile.on&&mobile.drawerOpen?h('div',{className:'dsh-ws-mobile-scrim',onClick:()=>setDrawerOpen(false)}):null,h('div',{className:'dsh-ws-overlay','data-shell-overlay':true},props.renderSlot('shell.overlay',{})),sidebarChrome?.header&&collectionsActive?createPortal(h(CollectionsDropdown,{archivedSessionIds,doc:collectionsDoc,notice:showSessionNotice,onPatch:patchCollections,onSelect:switchCollection,unavailable:collections.phase==='error',useSessionStatus:props.useSessionStatus,useSessions:props.useSessions,workspaces}),sidebarChrome.header):null,workspaceCollectionMenu.menu?h(CollectionsWorkspaceMenu,{anchor:{x:workspaceCollectionMenu.menu.x,y:workspaceCollectionMenu.menu.y},doc:collectionsDoc,notice:showSessionNotice,onClose:workspaceCollectionMenu.closeMenu,onPatch:patchCollections,workspaceId:workspaceCollectionMenu.menu.workspaceId,workspaces}):null,sessionContextMenu?h('div',{className:'dsh-ws-context-menu',ref:sessionMenuRef,role:'menu',style:{left:Math.max(4,Math.min(sessionContextMenu.x,window.innerWidth-CONTEXT_MENU_WIDTH-4)),top:Math.max(4,Math.min(sessionContextMenu.y,window.innerHeight-SESSION_CONTEXT_MENU_HEIGHT-8))}},h('button',{className:'dsh-ws-context-item',onClick:beginSessionInlineRename,role:'menuitem',type:'button',title:sessionContextMenu.ambiguous?translate('context.ambiguousTitle',{id:String(sessionContextMenu.sessionId).slice(0,8)}):undefined},translate('context.renameSession')+(sessionContextMenu.ambiguous?` 路 ${String(sessionContextMenu.sessionId).slice(0,8)}`:'')),h('button',{className:'dsh-ws-context-item',onClick:archiveSessionFromMenu,role:'menuitem',type:'button',title:sessionContextMenu.ambiguous?translate('context.ambiguousTitle',{id:String(sessionContextMenu.sessionId).slice(0,8)}):undefined},translate('context.archiveSession')+(sessionContextMenu.ambiguous?` 路 ${String(sessionContextMenu.sessionId).slice(0,8)}`:'')),h('div',{className:'dsh-ws-context-separator',role:'separator'}),h('button',{className:'dsh-ws-context-item',onClick:revealSessionFromMenu,role:'menuitem',type:'button'},translate('context.reveal'))):null,sessionInlineRename?h(SessionInlineRename,{busy:sessionInlineRenameBusy,error:sessionInlineRenameError,key:sessionInlineRename.sessionId,onCancel:cancelSessionInlineRename,onConfirm:confirmSessionInlineRename,row:sessionInlineRename.row,title:sessionInlineRename.title}):null,sessionNotice?h('div',{className:'dsh-ws-copy-notice','data-error':sessionNotice.error||undefined,role:'status'},sessionNotice.text):null,resourceNotice?h('div',{className:'dsh-ws-copy-notice','data-error':resourceNotice.error||undefined,role:'status'},resourceNotice.text):null),h(PermissionPrompt))}
 
-export const inject = ['slots', 'theme', 'sessions', 'workspaces']
-export function mountStudio(ctx) {
+export function createStudio(ctx, shared) {
   /* Before ANY store is created: drop the keys of every previous persisted format and make the
      current keys canonical on disk. The harness's persistence rehydrates a store by replacing its
      whole state with the raw JSON, so a value that does not match the current schema has to be
@@ -435,20 +439,11 @@ export function mountStudio(ctx) {
   /* After the gate (so the value is canonical) and before any UI mounts: the dock pills read the
      per-session choice from this module, which only keeps it in memory after hydration. */
   hydrateContextSwitches(readPersistedState(CONTEXT_SWITCH_STORE_KEY))
-  const layoutStore = createLayoutStore()
-  /* The root store instance is shared between the slot registration and the
-     panelInfo root contribution: this plugin's patch disables ui-layout, so
-     the plugin must provide the usePanelInfo hook the harness's
-     WorkspaceBrowser/SidebarRoot read. */
-  const layoutInstance = layoutStore.create()
-  const store = { ...layoutStore, create: () => layoutInstance }
-  const panelInfo = {
-    getSnapshot: () => layoutInstance.getSnapshot().panelInfo,
-    subscribe: listener => layoutInstance.subscribe(listener),
-  }
-  /* ctx.layout carries that same selection for the plugins that reach the
-     panel face instead of the hook, so it is built from the source above. */
-  const layout = new LayoutController(panelInfo)
+  /* The boot shell owns ctx.layout and its store. Hydrate the persisted sidebar width now
+     that the sanitize gate has made the stored value canonical (unless a layout action
+     already ran while the chunk was loading). */
+  shared.hydrateLayout(readStoredSidebarWidth())
+  const layout = shared.layout
   const previewSessionsStore = createPreviewSessionStore().create()
   const settingsStore = createExplorerSettingsStore().create()
   const explorerPaneStore = createExplorerPaneStore().create()
@@ -598,64 +593,43 @@ export function mountStudio(ctx) {
   const checkFileChangeBound = (workspaceId, path, previous, signal) => checkFileChange(String(workspaceId), path, previous, signal)
 
 
-  ctx.effect(() => {
-    const disposeService = ctx.reflect.provide('layout', layout)
-    const disposePanelInfo = ctx.slots.provideRoot({ hooks: { panelInfo } })
-    const disposeRegistration = ctx.slots.register({
-      name: 'root',
-      children: {
-        sidebar: { kind: 'single', scope: 'root' },
-        /* The harness's conversation moved into the keyed `main` slot; the chat column
-           renders it through renderSlot('main', 鈥? { entryKey }). */
-        main: { kind: 'keyed', scope: 'root' },
-        details: { kind: 'single', scope: 'session' },
-        'shell.overlay': { kind: 'list', scope: 'root' },
-      },
-      store,
-      inject: (actions) => {
-        layout.attach(actions)
-        return {
-          createEntry: (workspaceId, path, kind, name, signal) => createWorkspaceEntry(workspaceId, path, kind, name, signal),
-          listDirectory,
-          publishEditorContext: (sessionId, value) => { editorContexts.update(sessionId, value) },
-          activateEditorSession: sessionId => { editorContexts.activate(sessionId) },
-          renameEntry: (workspaceId, path, name, signal) => renameWorkspaceEntry(workspaceId, path, name, signal),
-          retainEditorSessions: sessionIds => { editorContexts.retain(sessionIds) },
-          readFile,
-          explorerPaneStore,
-          previewSessionsStore,
-          saveFile,
-          loadDraft,
-          persistDraftFile,
-          removeDraftFile,
-          draftTree,
-          checkFileChange: checkFileChangeBound,
-          settingsStore,
-          toggleSidebar: () => { layout.toggleSidebar() },
-          renameSession: async (sessionId, title) => {
-            const session = ctx.sessions.binding(String(sessionId))?.session
-            if (session === undefined) throw new Error(`unknown session "${sessionId}"`)
-            const result = await session.rename(title)
-            if (!result.ok) throw new Error(result.error.message)
-          },
-          // Right-click session-list actions: archive via the harness workspaces service, read session/workspace snapshots imperatively.
-          archiveSession: sessionId => ctx.workspaces.archiveSession(sessionId),
-          getSessionList: () => ctx.sessions.list.getSnapshot(),
-          getWorkspaceItems: () => ctx.workspaces.list.getSnapshot().items,
-          // Mind-map sidebar entry: open the root session and dock the map as a preview tab.
-          openSession: sessionId => { openHarnessSession(ctx, sessionId) },
-          deleteMindmapDoc: (sessionId, signal) => deleteMindmapDoc(sessionId, signal),
-          // The docked mind-map view's document/fork/archive action face.
-          mindmapActions: buildMindmapActions(ctx),
-        }
-      },
-    }, AppFrame)
-    return () => {
-      disposeRegistration()
-      disposePanelInfo()
-      void disposeService()
-    }
-  }, 'workspace-studio: service and root registration')
+  /* The root slot itself stays in the boot shell. These props are handed to AppFrame once
+     the studio chunk has activated; every registration below belongs to that child fiber
+     and is disposed with it. */
+  const studioProps = {
+    createEntry: (workspaceId, path, kind, name, signal) => createWorkspaceEntry(workspaceId, path, kind, name, signal),
+    listDirectory,
+    publishEditorContext: (sessionId, value) => { editorContexts.update(sessionId, value) },
+    activateEditorSession: sessionId => { editorContexts.activate(sessionId) },
+    renameEntry: (workspaceId, path, name, signal) => renameWorkspaceEntry(workspaceId, path, name, signal),
+    retainEditorSessions: sessionIds => { editorContexts.retain(sessionIds) },
+    readFile,
+    explorerPaneStore,
+    previewSessionsStore,
+    saveFile,
+    loadDraft,
+    persistDraftFile,
+    removeDraftFile,
+    draftTree,
+    checkFileChange: checkFileChangeBound,
+    settingsStore,
+    toggleSidebar: () => { layout.toggleSidebar() },
+    renameSession: async (sessionId, title) => {
+      const session = ctx.sessions.binding(String(sessionId))?.session
+      if (session === undefined) throw new Error(`unknown session "${sessionId}"`)
+      const result = await session.rename(title)
+      if (!result.ok) throw new Error(result.error.message)
+    },
+    // Right-click session-list actions: archive via the harness workspaces service, read session/workspace snapshots imperatively.
+    archiveSession: sessionId => ctx.workspaces.archiveSession(sessionId),
+    getSessionList: () => ctx.sessions.list.getSnapshot(),
+    getWorkspaceItems: () => ctx.workspaces.list.getSnapshot().items,
+    // Mind-map sidebar entry: open the root session and dock the map as a preview tab.
+    openSession: sessionId => { openHarnessSession(ctx, sessionId) },
+    deleteMindmapDoc: (sessionId, signal) => deleteMindmapDoc(sessionId, signal),
+    // The docked mind-map view's document/fork/archive action face.
+    mindmapActions: buildMindmapActions(ctx),
+  }
   const promptContextBridge = new PromptContextBridge(ctx, editorContexts)
   /* Chat model projection: the music workshop's "follow the right conversation" option reads
      the same per-session ModelDirectory the composer's model seat writes. Optional: without
@@ -830,4 +804,5 @@ export function mountStudio(ctx) {
       presenter.dispose()
     }
   }, 'workspace-studio: theme presenter')
+  return { AppFrame, props: studioProps }
 }

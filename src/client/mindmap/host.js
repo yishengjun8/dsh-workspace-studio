@@ -2,7 +2,11 @@ import { createElement as h, Fragment, useMemo, useSyncExternalStore } from 'rea
 import { createPortal } from 'react-dom'
 import { mindmapTabPath } from '../preview-tabs.js'
 import { mindmapRegistry } from './registry.js'
-import { MindMapView } from './view.js'
+import { lazyComponent } from '../lazy.js'
+
+/* The map renderer is its own chunk: the explorer imports this host for its parked-element
+   registry, which must not pull the whole mind-map view into the explorer chunk. */
+const MindMapView = lazyComponent(() => import('../chunks/mindmap.js'), 'MindMapView')
 
 /* The GLOBAL mind-map view host: every docked map body lives here, mounted once per family
    root, independent of the per-session explorer (whose React key tears the preview column

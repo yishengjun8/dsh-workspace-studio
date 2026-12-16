@@ -379,11 +379,29 @@ async function verifyPackage(dir, expectedVersion) {
   if (pkg?.version !== expectedVersion) {
     throw new HttpError(502, 'update-verify-failed', `更新包版本与检查结果不一致（${String(pkg?.version)} ≠ ${expectedVersion}）`)
   }
-  for (const required of ['lib/index.js', 'lib/client.js', 'cordis.patch.yml']) {
+  for (const required of ['lib/index.js', 'lib/client.js', 'lib/client.chunks.json', 'cordis.patch.yml']) {
     try {
       if (!(await fsp.stat(join(dir, required))).isFile()) throw new Error('not a file')
     } catch {
       throw new HttpError(502, 'update-verify-failed', `更新包缺少 ${required}`)
+    }
+  }
+  let chunks
+  try {
+    const manifest = JSON.parse(await fsp.readFile(join(dir, 'lib/client.chunks.json'), 'utf8'))
+    if (manifest?.entry !== 'client.js' || !Array.isArray(manifest.chunks)) throw new Error('invalid manifest')
+    chunks = manifest.chunks
+  } catch {
+    throw new HttpError(502, 'update-verify-failed', '更新包缺少有效的 lib/client.chunks.json')
+  }
+  for (const chunk of chunks) {
+    if (typeof chunk !== 'string' || !/^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js$/u.test(chunk)) {
+      throw new HttpError(502, 'update-verify-failed', '更新包的分包清单包含非法文件名')
+    }
+    try {
+      if (!(await fsp.stat(join(dir, 'lib', chunk))).isFile()) throw new Error('not a file')
+    } catch {
+      throw new HttpError(502, 'update-verify-failed', `更新包缺少分包 lib/${chunk}`)
     }
   }
 }

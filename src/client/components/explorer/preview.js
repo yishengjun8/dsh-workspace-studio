@@ -4,7 +4,7 @@ import { translate } from '../../locale/index.js'
 import { PanelState } from '../../panel-state.js'
 import { colorGroupOf, diffColorVars, highlightPresetOf, readOnlyReason } from '../../format.js'
 import { getCachedPreview } from '../../file-cache.js'
-import { CodeEditor } from '../editor.js'
+import { lazyComponent } from '../../lazy.js'
 import { BrowseView } from '../../renderers/browse-view.js'
 import { ConvertedView } from '../../renderers/converted-view.js'
 import { HtmlPreview } from '../../renderers/html-preview.js'
@@ -13,6 +13,10 @@ import { byteKindOf, RENDERER_IMAGE, RENDERER_OFFICE, RENDERER_PDF, shikiLanguag
 import { isRunnableName } from '../../run-detect.js'
 import { isSyntheticTab } from '../../preview-tabs.js'
 import { RunConsole } from './run-panel.js'
+
+/* CodeMirror and every language pack arrive in their own chunk, requested only when a tab
+   actually renders the editor rather than a rendered/paged preview. */
+const CodeEditor = lazyComponent(() => import('../../chunks/editor.js'), 'CodeEditor')
 
 /* Preview pane body: idle/loading/error states, the CodeMirror editor (kept mounted under the rendered-Markdown overlay so switching back keeps caret, undo history and the draft), and the search-panel mount point. Renderer dispatch is registry-driven: images render standalone, read-only text files browse as a paged view, and everything else keeps the editor with Markdown/HTML overlays in preview mode.
  *

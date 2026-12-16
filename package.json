@@ -1,7 +1,7 @@
 {
   "name": "@yishengjun8/dsh-workspace-studio",
   "description": "DeepSeek Harness single-package plugin: workspace-confined editable file API, CodeMirror 6 editor, and a three-pane workspace-studio Web layout",
-  "version": "1.0.162",
+  "version": "1.0.163",
   "engines": {
     "dsh": "^0.3.0-rc.2"
   },
@@ -39,7 +39,8 @@
     "check:api-surface": "node scripts/check-api-surface.mjs",
     "check:locale-keys": "node scripts/check-locale-keys.mjs",
     "check:music-collab": "node scripts/check-music-collab.mjs",
-    "check": "npm run check:dual-target && npm run check:client-modules && npm run check:module-contract && npm run check:api-surface && npm run check:locale-keys && npm run check:music-collab"
+    "check:client-boot": "node scripts/check-client-boot.mjs",
+    "check": "npm run check:dual-target && npm run check:client-modules && npm run check:module-contract && npm run check:api-surface && npm run check:locale-keys && npm run check:music-collab && npm run check:client-boot"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "^3.18.0",
@@ -90,6 +91,8 @@
   "files": [
     "lib/index.js",
     "lib/client.js",
+    "lib/client.*.js",
+    "lib/client.chunks.json",
     "assets/vcsl/**",
     "cordis.patch.yml",
     "install.sh",
@@ -100,6 +103,7 @@
     "scripts/check-api-surface.mjs",
     "scripts/check-locale-keys.mjs",
     "scripts/check-music-collab.mjs",
+    "scripts/check-client-boot.mjs",
     "README.md",
     "README.en.md",
     "LICENSE",
@@ -107,7 +111,6 @@
   ],
   "license": "MIT"
 }
-
 
 
 

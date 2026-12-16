@@ -8,6 +8,9 @@ export const en = {
   'panel.chooseWorkspaceToBrowse': 'Choose a workspace to browse files',
   'panel.loadingWorkspaces': 'Loading workspace information…',
   'panel.previewHint': 'Select a file in the tree to preview it',
+  'lazy.loading': 'Loading…',
+  'lazy.failed': 'Failed to load',
+  'lazy.retry': 'Retry',
   'tree.loading': 'Loading…',
   'tree.empty': 'Empty',
   'tree.symlink': ' (symlink)',
@@ -1646,6 +1649,5 @@ export const en = {
   'tab.moveToPane': 'Move to the other pane',
   'tab.moveToPane.title': 'Move this tab to the other pane',
 }
-
 
 

@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { defineConfig } from 'tsdown'
+import { readdir, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { Rolldown, defineConfig } from 'tsdown'
 
 const ID = '@yishengjun8/dsh-workspace-studio'
 /* The version of the bundle being built, inlined into the client so the settings page can show
@@ -13,6 +15,91 @@ const EXTERNALS = [
   '@deepseek-ai/dsh-client-store',
   '@deepseek-ai/dsh-client-ui-primitives',
 ]
+
+/* Harness package-local chunk contract: dynamic imports become require.async on
+   client.<name>.js files, and every chunk registers itself with the module loader
+   under the same package id, naming the chunks it synchronously requires in `deps`.
+   The entry registration must never carry a synchronous chunk dependency: the boot
+   handler's layout service cannot wait for another download. */
+const CLIENT_CHUNK_FILE = /^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js$/
+
+const localChunkImports = chunk => chunk.imports.filter(file => CLIENT_CHUNK_FILE.test(file))
+
+function localChunkClosure(chunks, start) {
+  const order = []
+  const seen = new Set([start])
+  const visit = (file) => {
+    for (const dependency of localChunkImports(chunks[file] ?? { imports: [] })) {
+      if (seen.has(dependency)) continue
+      seen.add(dependency)
+      visit(dependency)
+      order.push(dependency)
+    }
+  }
+  visit(start)
+  return order
+}
+
+const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+function clientChunksPlugin() {
+  return {
+    name: 'workspace-studio-client-chunks',
+    async buildStart() {
+      let files = []
+      try {
+        files = await readdir('lib')
+      } catch { return }
+      await Promise.all(files
+        .filter(name =>
+          name === 'client.chunks.json'
+          || CLIENT_CHUNK_FILE.test(name)
+          || /^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js\.map$/u.test(name))
+        .map(name => rm(join('lib', name), { force: true })))
+    },
+    renderChunk(code, chunk, outputOptions, meta) {
+      if (outputOptions.format !== 'cjs') return null
+      if (chunk.fileName === 'client.js' && localChunkImports(chunk).length > 0) {
+        throw new Error(
+          `workspace-studio: the boot entry synchronously imports package chunk(s) ${localChunkImports(chunk).join(', ')}; `
+          + 'move the shared code out of the boot dependency island',
+        )
+      }
+      const magic = new Rolldown.RolldownMagicString(code)
+      for (const dynamicImport of chunk.dynamicImports) {
+        const fileName = dynamicImport.startsWith('./') ? dynamicImport.slice(2) : dynamicImport
+        if (!CLIENT_CHUNK_FILE.test(fileName)) continue
+        const specifier = `./${fileName}`
+        const expression = new RegExp(
+          `Promise\\.resolve\\(\\)\\.then\\(\\(\\)\\s*=>\\s*require\\((['"])${escapeRegExp(specifier)}\\1\\)\\)`,
+          'gu',
+        )
+        const matches = [...code.matchAll(expression)]
+        if (matches.length === 0) {
+          throw new Error(`workspace-studio: dynamic chunk ${JSON.stringify(specifier)} has no generated import expression`)
+        }
+        const preload = localChunkClosure(meta.chunks, fileName).map(file => `./${file}`)
+        const call = preload.length === 0
+          ? `require.async(${JSON.stringify(specifier)})`
+          : `require.async(${JSON.stringify(specifier)}, { deps: ${JSON.stringify(preload)} })`
+        for (const match of matches) {
+          magic.overwrite(match.index, match.index + match[0].length, call)
+        }
+      }
+      return magic.hasChanged() ? magic : null
+    },
+    async writeBundle(_options, bundle) {
+      const chunks = Object.values(bundle)
+        .filter(item => item.type === 'chunk' && item.fileName !== 'client.js' && CLIENT_CHUNK_FILE.test(item.fileName))
+        .map(item => item.fileName)
+        .sort()
+      await writeFile(
+        join('lib', 'client.chunks.json'),
+        `${JSON.stringify({ entry: 'client.js', chunks }, null, 2)}\n`,
+      )
+    },
+  }
+}
 
 const client = defineConfig({
   name: `${ID}/client`,
@@ -34,10 +121,15 @@ const client = defineConfig({
     'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'production'),
     __DSH_WS_VERSION__: JSON.stringify(VERSION),
   },
+  plugins: [clientChunksPlugin()],
   outputOptions: {
     entryFileNames: 'client.js',
-    codeSplitting: false,
-    banner: `window.__ModuleLoader__.load({ id: ${JSON.stringify(ID)}, factory: (require) => {`,
+    chunkFileNames: 'client.[name].js',
+    banner: (chunk) => {
+      const isPackageEntry = chunk.fileName === 'client.js'
+      const deps = [...new Set(localChunkImports(chunk))].map(file => `./${file}`)
+      return `window.__ModuleLoader__.load({ id: ${JSON.stringify(ID)}, ${isPackageEntry ? '' : `chunk: ${JSON.stringify(chunk.fileName)}, `}${deps.length === 0 ? '' : `deps: ${JSON.stringify(deps)}, `}factory: (require) => {`
+    },
     footer: 'return module.exports; } });',
     intro: 'var module = { exports: {} }; var exports = module.exports;',
   },
