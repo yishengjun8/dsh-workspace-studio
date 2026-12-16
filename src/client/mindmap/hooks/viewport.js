@@ -43,6 +43,31 @@ export function useMindmapViewport({ layoutRef }) {
     const el = viewportRef.current
     return el === null ? { vw: 0, vh: 0 } : { vw: el.clientWidth, vh: el.clientHeight }
   }, [])
+  /* Current view snapshot (zoom + translate) and screen→world conversion for the drag sort:
+     the map canvas is transformed as translate(tx, ty) scale(zoom), so a pointer position maps
+     back to layout coordinates through the viewport's own rect. */
+  const getView = useCallback(() => ({ ...viewRef.current }), [])
+  const clientToWorld = useCallback((clientX, clientY) => {
+    const el = viewportRef.current
+    if (el === null) return null
+    const rect = el.getBoundingClientRect()
+    const view = viewRef.current
+    if (!Number.isFinite(view.zoom) || view.zoom <= 0) return null
+    return {
+      x: (clientX - rect.left - view.tx) / view.zoom,
+      y: (clientY - rect.top - view.ty) / view.zoom,
+    }
+  }, [])
+  /* Pan by a screen delta under the same clamp rules as grab-pan (used by the drag sort's
+     edge auto-pan). Uses the queued view write so a pan and a drag-position update stay in
+     separate frames instead of forcing two transforms synchronously. */
+  const panBy = useCallback((dx, dy) => {
+    const layout = layoutRef.current
+    if (layout === null || layout === undefined) return
+    const { vw, vh } = viewportSize()
+    const cur = viewRef.current
+    scheduleView(mindmapClampView({ ...cur, tx: cur.tx + dx, ty: cur.ty + dy }, layout.width, layout.height, vw, vh))
+  }, [layoutRef, scheduleView, viewportSize])
   const restoreView = useCallback(() => {
     const { vw, vh } = viewportSize()
     const fit = mindmapFitView(layoutRef.current.width, layoutRef.current.height, vw, vh)
@@ -147,5 +172,5 @@ export function useMindmapViewport({ layoutRef }) {
     observer.observe(el)
     return () => { observer.disconnect() }
   }, [refitIfUnfitted, viewportMounted])
-  return { viewportRef, canvasRef, dragging, restoreView, startPan, movePan, endPan, resetView, refitIfUnfitted }
+  return { viewportRef, canvasRef, dragging, restoreView, startPan, movePan, endPan, resetView, refitIfUnfitted, getView, clientToWorld, panBy }
 }

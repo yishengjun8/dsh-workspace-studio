@@ -1,6 +1,6 @@
 import { createElement as h, Fragment, useRef, useState, useEffect, useLayoutEffect, useMemo, useCallback, memo, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { clampMountBulge, CONTEXT_MENU_WIDTH, MINDMAP_LOAD_TIMEOUT_MS, MINDMAP_SLOW_LOAD_MS, MINDMAP_SUMMARY_DEFAULT_LENGTH, MINDMAP_SUMMARY_MAX_LENGTH, MINDMAP_SUMMARY_MIN_LENGTH, MINDMAP_SUMMARY_SESSION_DEFAULT_LENGTH, MINDMAP_SUMMARY_SESSION_MAX_LENGTH, MINDMAP_SUMMARY_SESSION_MIN_LENGTH, MINDMAP_SYNC_MS } from '../constants.js'
+import { clampMountBulge, CONTEXT_MENU_WIDTH, MINDMAP_LOAD_TIMEOUT_MS, MINDMAP_ROW_GAP, MINDMAP_SLOW_LOAD_MS, MINDMAP_SORT_CLICK_GUARD_MS, MINDMAP_SORT_EDGE, MINDMAP_SORT_PAN_SPEED, MINDMAP_SORT_THRESHOLD, MINDMAP_SUMMARY_DEFAULT_LENGTH, MINDMAP_SUMMARY_MAX_LENGTH, MINDMAP_SUMMARY_MIN_LENGTH, MINDMAP_SUMMARY_SESSION_DEFAULT_LENGTH, MINDMAP_SUMMARY_SESSION_MAX_LENGTH, MINDMAP_SUMMARY_SESSION_MIN_LENGTH, MINDMAP_SYNC_MS } from '../constants.js'
 import { translate } from '../locale/index.js'
 import { dismissesMenuOnScroll } from '../menu-dismiss.js'
 import { shouldSkipPoll } from '../poll-gate.js'
@@ -8,7 +8,7 @@ import { styles } from '../styles.js'
 import { regenerateAllMindmapSummaries, regenerateAllSessionSummaries, regenerateMindmapSummary, summarizeMindmapSession } from '../api.js'
 import { mindmapRegistry, readMindmapLastSession, removeMindmapLastSession, useMindmapDocHandoff, writeMindmapLastSession } from './registry.js'
 import { useMindmapSummaryModels } from '../hooks/mindmap-summary-models.js'
-import { mindmapApplyFoldIntent, mindmapCardClickAction, mindmapClip, mindmapDeletePlan, mindmapDocFingerprint, mindmapDocKey, mindmapDocLayout, mindmapDocSessionKey, mindmapDocStructureFingerprint, mindmapEmptyKey, mindmapFoldedRunOf, mindmapGradientId, mindmapStreamPalette, normalizeMindmapWorkspacePath, useMindmapSessionView } from './helpers.js'
+import { mindmapApplyFoldIntent, mindmapBranchSessionIds, mindmapCardClickAction, mindmapClip, mindmapDeletePlan, mindmapDocFingerprint, mindmapDocKey, mindmapDocLayout, mindmapDocSessionKey, mindmapDocStructureFingerprint, mindmapEmptyKey, mindmapFoldedRunOf, mindmapGradientId, mindmapMoveTopLevelOrder, mindmapReorderTopSessions, mindmapStreamPalette, mindmapTopLevelGroups, mindmapTopLevelOrder, normalizeMindmapWorkspacePath, useMindmapSessionView } from './helpers.js'
 import { MindMapCard, MindMapFoldedCard, MindMapRootNode, MindMapSessionHead } from './cards.js'
 import { mindmapConvertedSessions } from './hider.js'
 import { MindMapToolbar } from './toolbar.js'
@@ -22,6 +22,8 @@ let mindmapClientSessionSeq = 0
 /* Stable empty family for the memo below (a fresh [] per render would defeat
    the identity-keyed family-string cache in useMindmapSessionView). */
 const EMPTY_FAMILY_IDS = []
+/* Stable empty drag-source set (a fresh Set per render would defeat the per-card prop reuse). */
+const EMPTY_SESSION_IDS = new Set()
 
 /* The docked mind map: a persisted turn tree (flat session list)
    rendered from the doc, with pan/zoom and per-card forking. Rendered as a
@@ -307,6 +309,13 @@ export function MindMapView({ sessionId, useSessions, loadDoc, saveDoc, syncDoc,
      ancestor trace — the same highlight as the selected card's chain, rendered
      additively on top of the selection trace. */
   const [hoverKey, setHoverKey] = useState(undefined)
+  /* Top-level session drag sort: the ACTIVE drag/candidate lives in a ref (pointer-frequency
+     updates must not re-render the canvas); the state below only mirrors the source session
+     id so its whole branch dims. */
+  const [sortDragSourceId, setSortDragSourceId] = useState(null)
+  const sortDragRef = useRef(null)
+  const sortDragCancelRef = useRef(null)
+  const lastSortDragEndRef = useRef(0)
   /* The folded runs currently temporarily expanded (peek): a pure view state —
      the folded attribute is not changed. Clicking a folded card peeks that
      run; the blank-area menu folds all peeked runs back or peeks every folded
@@ -336,7 +345,7 @@ export function MindMapView({ sessionId, useSessions, loadDoc, saveDoc, syncDoc,
   const layoutRef = useRef(null)
   const viewport = useMindmapViewport({ layoutRef })
   const { notice, showNotice, showNoticeError } = notices
-  const { viewportRef, canvasRef, dragging, restoreView, startPan, movePan, endPan, resetView, refitIfUnfitted } = viewport
+  const { viewportRef, canvasRef, dragging, restoreView, startPan, movePan, endPan, resetView, refitIfUnfitted, getView, clientToWorld, panBy } = viewport
 
 
   /* Load the doc for the current session: the Host resolves a branch session
@@ -352,6 +361,10 @@ export function MindMapView({ sessionId, useSessions, loadDoc, saveDoc, syncDoc,
       setForkError(null)
       return undefined
     }
+    /* A drag belongs to the document being replaced: cancel it before the family teardown
+       (the drag effect will also clean up when phase flips to loading, but the overlay must
+       not survive into the reset render). */
+    sortDragCancelRef.current?.()
     let cancelled = false
     setDoc(null)
     setRootId(null)
@@ -525,7 +538,8 @@ export function MindMapView({ sessionId, useSessions, loadDoc, saveDoc, syncDoc,
        is stale (it would overwrite the fresh doc with the previous family's); during
        fork/delete/truncation savingRef is set, so a pre-write sync must not overwrite the
        optimistic doc (the next sync re-fetches and stays consistent). */
-    if (!mountedRef.current || root !== rootIdRef.current || savingRef.current) return
+    if (!mountedRef.current || root !== rootIdRef.current || savingRef.current
+      || sortDragRef.current?.phase === 'dragging') return
     /* A degraded reconcile/adopt on the Host (see refreshMindmapDocCore) is
        served to the client as warnings; the next sync retries. Console-only. */
     if (Array.isArray(payload?.warnings) && payload.warnings.length > 0) {
@@ -637,7 +651,7 @@ export function MindMapView({ sessionId, useSessions, loadDoc, saveDoc, syncDoc,
     if (rootId === null) return undefined
     const timer = window.setInterval(() => {
       if (shouldSkipPoll()) return
-      if (savingRef.current) return
+      if (savingRef.current || sortDragRef.current?.phase === 'dragging') return
       if (!beginRead()) return
       const root = rootIdRef.current ?? rootId
       /* A local doc write that starts after this sync is issued supersedes its response:
@@ -668,7 +682,7 @@ export function MindMapView({ sessionId, useSessions, loadDoc, saveDoc, syncDoc,
     let timer = 0
     const run = () => {
       if (!mountedRef.current) return
-      if (savingRef.current) {
+      if (savingRef.current || sortDragRef.current?.phase === 'dragging') {
         timer = window.setTimeout(run, 250)
         return
       }
@@ -711,7 +725,7 @@ export function MindMapView({ sessionId, useSessions, loadDoc, saveDoc, syncDoc,
     /* A local doc write (map fork / delete / archive) owns the document while
        it runs: the write also invalidates the Host sync cache, so the next
        periodic sync refetches the full document including this child. */
-    if (savingRef.current > 0) return
+    if (savingRef.current > 0 || sortDragRef.current?.phase === 'dragging') return
     /* A doc re-anchored under another root (another tab replaced the root) is
        this view's own sync's business. */
     if (String(doc.rootSessionId ?? '') !== String(rootIdRef.current)) return
@@ -791,6 +805,13 @@ export function MindMapView({ sessionId, useSessions, loadDoc, saveDoc, syncDoc,
   const structureFp = useMemo(() => mindmapDocStructureFingerprint(doc), [doc])
   const layout = useMemo(() => mindmapDocLayout(doc, streamingCards, mountBulge, peekedRuns), [structureFp, streamingCards, mountBulge, peekedRuns])
   layoutRef.current = layout
+  /* Top-level session drag sort: the top-level ids (their count decides whether a head is
+     draggable) and the session set of the active branch (the whole branch dims during a drag). */
+  const topLevelSortIds = useMemo(() => mindmapTopLevelOrder(doc), [doc])
+  const canSortTopSessions = topLevelSortIds.length > 1
+  const dragSourceIds = useMemo(() => sortDragSourceId === null
+    ? EMPTY_SESSION_IDS
+    : mindmapBranchSessionIds(doc, sortDragSourceId), [doc, sortDragSourceId])
 
   /* Edge path strings plus per-streaming metadata, derived from the layout and
      stable between doc changes — memoized so a re-render does not rebuild them
@@ -1117,6 +1138,11 @@ export function MindMapView({ sessionId, useSessions, loadDoc, saveDoc, syncDoc,
      mind map — and stays hidden from the sidebar list. */
   const openCard = useCallback((node) => {
     if (node === undefined) return
+    /* A drag just ended (or another pointer is still dragging): swallow the click the browser
+       synthesizes after the drag. A press that never crossed the drag threshold leaves both
+       guards untouched, so a plain click still switches/fork/peeks as before. */
+    if (sortDragRef.current?.phase === 'dragging') return
+    if (Date.now() - lastSortDragEndRef.current < MINDMAP_SORT_CLICK_GUARD_MS) return
     /* Single source of truth for the click outcome: the same decision tree the hover hint
        uses (mindmapCardClickAction), so the hint can never drift. 'new' creates a top-level
        session at the root; 'switch' opens the node's own session; 'fork' branches a new
@@ -1134,10 +1160,18 @@ export function MindMapView({ sessionId, useSessions, loadDoc, saveDoc, syncDoc,
     else if (action === 'peek') setPeekedRuns(new Set([`${String(node.sessionId)}:${Number(node.turn?.seq)}`]))
   }, [])
 
+  /* Stable hover callback for the memoized nodes: while a top-level sort drag is active the
+     ancestor trace must not chase cards under the pointer. */
+  const setHoverKeySafe = useCallback((key) => {
+    if (sortDragRef.current?.phase === 'dragging') return
+    setHoverKey(key)
+  }, [])
+
   /* Right-click a node: remember WHICH node so the menu can rename a session
      (head / card), delete a card, or open the root menu (workspace choice +
      archive the whole map). */
   const openCardMenu = useCallback((entry, x, y) => {
+    if (sortDragRef.current?.phase === 'dragging') return
     if (entry.kind === 'root') {
       /* Root menu: choose the workspace new sessions land in (from the doc's
          workspaceCwd) + archive the whole map. The workspace list is fetched
@@ -1182,6 +1216,7 @@ export function MindMapView({ sessionId, useSessions, loadDoc, saveDoc, syncDoc,
      propagation in their own onContextMenu, so only blank hits reach here. */
   const openBlankMenu = useCallback((event) => {
     event.preventDefault()
+    if (sortDragRef.current?.phase === 'dragging') return
     setMenu({ kind: 'blank', x: event.clientX, y: event.clientY })
   }, [])
   const closeMenu = useCallback(() => { setMenu(null) }, [])
@@ -1658,7 +1693,10 @@ export function MindMapView({ sessionId, useSessions, loadDoc, saveDoc, syncDoc,
     let saveRoot = String(root)
     let prevRoot = undefined
     if (!next.sessions.some(s => String(s?.sessionId) === String(saveRoot))) {
-      const anchor = next.sessions[0]?.sessionId
+      /* Re-anchor to the first SURVIVING top-level session in display order: the top-level
+         drag sort can move the anchor away from sessions[0], and a nested entry in that slot
+         must never become the root. */
+      const anchor = mindmapTopLevelOrder(next)[0]
       if (anchor !== undefined && anchor !== null && anchor !== '') {
         next.rootSessionId = String(anchor)
         saveRoot = String(anchor)
@@ -2290,14 +2328,13 @@ export function MindMapView({ sessionId, useSessions, loadDoc, saveDoc, syncDoc,
         /* Re-anchor when the anchor session itself was removed. A root REPLACEMENT already
            established the fork child as the new root above (next.rootSessionId =
            forkedChildId): retire the old root's doc file via prevSessionId directly, instead
-           of re-deriving the anchor from sessions[0] (only guaranteed to be the root by an
-           implicit ordering convention — a future reorder would store the doc under the
-           wrong root and orphan the fork child). */
+           of re-deriving the anchor from the sessions array. The top-level sort can move the
+           anchor, so the fallback is the first surviving TOP-LEVEL session in display order. */
         if (isRootReplacement) {
           saveRoot = forkedChildId
           prevRoot = String(root)
         } else if (!next.sessions.some(s => String(s?.sessionId) === String(saveRoot))) {
-          const anchor = next.sessions[0]?.sessionId
+          const anchor = mindmapTopLevelOrder(next)[0]
           if (anchor !== undefined && anchor !== null && anchor !== '') {
             next.rootSessionId = String(anchor)
             saveRoot = String(anchor)
@@ -2394,6 +2431,463 @@ export function MindMapView({ sessionId, useSessions, loadDoc, saveDoc, syncDoc,
         if (mountedRef.current && foldQueueRef.current.length > 0) drainFoldRef.current?.()
       })
   }, [deleteBusy, deleteTarget, doc, rootId, sessionId, showNotice])
+
+  /* ---------- top-level session drag sort ---------- */
+  /* The LEFTMOST session heads (top-level sessions only, and only when there is more than one)
+     can be held and dragged vertically to reorder their whole branches. The document order is
+     the source of truth: dropping writes the same full document through saveDoc, so the Host's
+     stale-write guard and the sync cache keep their existing protection. Pointer-frequency state
+     lives in sortDragRef; the only React state is the source id that dims the moved branch. */
+  useEffect(() => {
+    if (phase.status !== 'ready') return undefined
+    const viewportEl = viewportRef.current
+    if (viewportEl === null) return undefined
+
+    const viewportRect = () => viewportEl.getBoundingClientRect()
+    const insideViewport = (x, y, rect) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+    const releasePointer = (d) => {
+      if (d === null || d === undefined) return
+      try {
+        if (typeof viewportEl.hasPointerCapture === 'function' && viewportEl.hasPointerCapture(d.pointerId)) {
+          viewportEl.releasePointerCapture(d.pointerId)
+        }
+      } catch {
+        /* pointer capture was already released */
+      }
+    }
+    const cancelAutoPan = (d) => {
+      if (d !== null && d !== undefined && d.autoRaf) {
+        window.cancelAnimationFrame(d.autoRaf)
+        d.autoRaf = 0
+      }
+    }
+    const removeOverlay = (d) => {
+      if (d === null || d === undefined) return
+      cancelAutoPan(d)
+      if (d.ghost) d.ghost.remove()
+      if (d.chip) d.chip.remove()
+      if (d.line) d.line.remove()
+      d.ghost = null
+      d.chip = null
+      d.line = null
+    }
+    const finishCleanup = (d) => {
+      removeOverlay(d)
+      releasePointer(d)
+      document.body.classList.remove('dsh-ws-mindmap-sort-dragging')
+      if (d.mapRoot) d.mapRoot.classList.remove('dsh-ws-mindmap-sort-dragging-root')
+      if (mountedRef.current) setSortDragSourceId(null)
+      sortDragRef.current = null
+    }
+    const cancelSortDrag = () => {
+      const d = sortDragRef.current
+      if (d === null) return
+      const wasDragging = d.phase === 'dragging'
+      finishCleanup(d)
+      if (wasDragging) lastSortDragEndRef.current = Date.now()
+    }
+    sortDragCancelRef.current = cancelSortDrag
+
+    const createOverlay = (d) => {
+      const headRect = d.headEl.getBoundingClientRect()
+      const view = getView()
+      const zoom = view !== null && Number.isFinite(view.zoom) && view.zoom > 0 ? view.zoom : 1
+      const mapRoot = viewportEl.closest('.dsh-ws-mindmap')
+
+      const ghost = document.createElement('div')
+      ghost.className = 'dsh-ws-mindmap-sort-ghost'
+      ghost.style.width = `${headRect.width}px`
+      ghost.style.height = `${headRect.height}px`
+      const clone = d.headEl.cloneNode(true)
+      clone.classList.add('dsh-ws-mindmap-sort-ghost-card')
+      clone.classList.remove(
+        'dsh-ws-mindmap-node-hover',
+        'dsh-ws-mindmap-node-hover-ancestor',
+        'dsh-ws-mindmap-node-ancestor',
+        'dsh-ws-mindmap-sort-source',
+      )
+      clone.removeAttribute('data-sort-draggable')
+      clone.removeAttribute('data-sort-session')
+      clone.setAttribute('aria-hidden', 'true')
+      clone.setAttribute('tabindex', '-1')
+      const actions = clone.querySelector('.dsh-ws-mindmap-head-actions')
+      if (actions !== null) actions.remove()
+      clone.style.position = 'absolute'
+      clone.style.left = '0px'
+      clone.style.top = '0px'
+      clone.style.width = d.headEl.style.width || `${headRect.width / zoom}px`
+      clone.style.height = d.headEl.style.height || `${headRect.height / zoom}px`
+      clone.style.transform = `scale(${zoom})`
+      clone.style.transformOrigin = '0 0'
+      ghost.appendChild(clone)
+      /* The map root owns --dsh-ws-mm-fold / --dsh-ws-mm-ai; the ghost lives on body, so copy
+         them over to keep the cloned card's colors exact in both themes. */
+      if (mapRoot !== null) {
+        const computed = window.getComputedStyle(mapRoot)
+        for (const name of ['--dsh-ws-mm-fold', '--dsh-ws-mm-ai']) {
+          const value = computed.getPropertyValue(name)
+          if (value !== '') ghost.style.setProperty(name, value)
+        }
+      }
+      document.body.appendChild(ghost)
+
+      const line = document.createElement('div')
+      line.className = 'dsh-ws-mindmap-sort-line'
+      document.body.appendChild(line)
+
+      const chip = document.createElement('div')
+      chip.className = 'dsh-ws-mindmap-sort-chip'
+      chip.setAttribute('aria-hidden', 'true')
+      document.body.appendChild(chip)
+
+      d.ghost = ghost
+      d.line = line
+      d.chip = chip
+      d.mapRoot = mapRoot
+      document.body.classList.add('dsh-ws-mindmap-sort-dragging')
+      if (mapRoot !== null) mapRoot.classList.add('dsh-ws-mindmap-sort-dragging-root')
+    }
+
+    const positionChip = (d, x, y) => {
+      if (!d.chip) return
+      const clampedX = Math.max(12, Math.min(window.innerWidth - 12, x))
+      const below = y + 18
+      const top = below > window.innerHeight - 40 ? y - 30 : below
+      d.chip.style.left = `${clampedX}px`
+      d.chip.style.top = `${top}px`
+      d.chip.style.transform = 'translate(-50%, 0)'
+    }
+
+    const updateOverlay = (d) => {
+      const rect = viewportRect()
+      const inside = insideViewport(d.clientX, d.clientY, rect)
+      if (d.ghost) {
+        d.ghost.style.left = `${d.clientX - d.offsetX}px`
+        d.ghost.style.top = `${d.clientY - d.offsetY}px`
+      }
+      if (!inside) {
+        d.over = false
+        d.targetIndex = undefined
+        d.newTopOrder = undefined
+        d.noop = true
+        if (d.line) d.line.style.display = 'none'
+        if (d.chip) d.chip.style.display = 'none'
+        return
+      }
+      d.over = true
+      const world = clientToWorld(d.clientX, d.clientY)
+      if (world === null) {
+        d.targetIndex = undefined
+        d.newTopOrder = undefined
+        d.noop = true
+        if (d.line) d.line.style.display = 'none'
+        return
+      }
+      let target = d.others.length
+      for (let i = 0; i < d.others.length; i += 1) {
+        const group = d.groupById.get(d.others[i])
+        if (group !== undefined && world.y < group.headCenterY) {
+          target = i
+          break
+        }
+      }
+      const newTopOrder = mindmapMoveTopLevelOrder(d.topOrder, d.sourceId, target)
+      const noop = newTopOrder.length === d.topOrder.length
+        && newTopOrder.every((id, i) => id === d.topOrder[i])
+      d.targetIndex = target
+      d.newTopOrder = newTopOrder
+      d.noop = noop
+      d.over = true
+      const view = getView()
+      if (d.line && view !== null) {
+        let lineY
+        if (target < d.others.length) {
+          const group = d.groupById.get(d.others[target])
+          lineY = group !== undefined ? group.headY - MINDMAP_ROW_GAP / 2 : undefined
+        } else {
+          const group = d.groupById.get(d.others[d.others.length - 1])
+          lineY = group !== undefined ? group.lastRowBottomY + MINDMAP_ROW_GAP / 2 : undefined
+        }
+        if (lineY === undefined) {
+          d.line.style.display = 'none'
+        } else {
+          const screenY = rect.top + view.ty + lineY * view.zoom
+          const leftEdge = rect.left + view.tx + 40 * view.zoom
+          const rightEdge = rect.left + view.tx + Math.max(80, d.layoutWidth - 40) * view.zoom
+          const left = Math.max(rect.left + 4, leftEdge)
+          const right = Math.min(rect.right - 4, rightEdge)
+          if (screenY >= rect.top + 2 && screenY <= rect.bottom - 2 && right > left + 8) {
+            d.line.style.display = 'block'
+            d.line.style.top = `${screenY}px`
+            d.line.style.left = `${left}px`
+            d.line.style.width = `${right - left}px`
+            d.line.toggleAttribute('data-noop', noop)
+          } else {
+            d.line.style.display = 'none'
+            d.line.toggleAttribute('data-noop', noop)
+          }
+        }
+      }
+      if (d.chip) {
+        const total = d.topOrder.length
+        const n = target + 1
+        d.chip.style.display = 'block'
+        d.chip.toggleAttribute('data-noop', noop)
+        d.chip.textContent = noop
+          ? translate('mindmap.sort.samePosition', { n, total })
+          : translate('mindmap.sort.position', { n, total })
+        positionChip(d, d.clientX, d.clientY)
+      }
+    }
+
+    const autoPanTick = () => {
+      const d = sortDragRef.current
+      if (d === null || d.phase !== 'dragging') return
+      d.autoRaf = 0
+      const rect = viewportRect()
+      if (!insideViewport(d.clientX, d.clientY, rect)) return
+      const topDist = d.clientY - rect.top
+      const bottomDist = rect.bottom - d.clientY
+      let dy = 0
+      if (topDist < MINDMAP_SORT_EDGE) {
+        dy = Math.ceil(MINDMAP_SORT_PAN_SPEED * (1 - Math.max(0, topDist) / MINDMAP_SORT_EDGE))
+      } else if (bottomDist < MINDMAP_SORT_EDGE) {
+        dy = -Math.ceil(MINDMAP_SORT_PAN_SPEED * (1 - Math.max(0, bottomDist) / MINDMAP_SORT_EDGE))
+      }
+      if (dy === 0) return
+      const view = getView()
+      if (view === null || d.layoutHeight * view.zoom <= rect.height) return
+      panBy(0, dy)
+      updateOverlay(d)
+      d.autoRaf = window.requestAnimationFrame(autoPanTick)
+    }
+    const maybeAutoPan = (d) => {
+      if (d.autoRaf) return
+      const rect = viewportRect()
+      if (!insideViewport(d.clientX, d.clientY, rect)) return
+      const topDist = d.clientY - rect.top
+      const bottomDist = rect.bottom - d.clientY
+      if (topDist >= MINDMAP_SORT_EDGE && bottomDist >= MINDMAP_SORT_EDGE) return
+      const view = getView()
+      if (view === null || d.layoutHeight * view.zoom <= rect.height) return
+      d.autoRaf = window.requestAnimationFrame(autoPanTick)
+    }
+
+    const applySortOrder = (newTopOrder) => {
+      if (!mountedRef.current || forkingRef.current) return
+      const root = rootIdRef.current
+      const base = docRef.current
+      if (root === null || base === null) return
+      if (String(base.rootSessionId ?? '') !== String(root)) return
+      const next = mindmapReorderTopSessions(base, newTopOrder)
+      if (next === base) return
+      forkingRef.current = true
+      localWriteSeqRef.current += 1
+      savingRef.current += 1
+      docRef.current = next
+      setDoc(next)
+      lastFingerprintRef.current = mindmapDocFingerprint(next)
+      Promise.resolve(saveDocRef.current(String(root), next))
+        .catch((error) => {
+          if (!mountedRef.current) return
+          if (docRef.current === next) {
+            docRef.current = base
+            setDoc(base)
+            lastFingerprintRef.current = mindmapDocFingerprint(base)
+          }
+          showNoticeError(translate('mindmap.sort.failed', { message: error instanceof Error ? error.message : String(error) }))
+          if (error?.status === 409) {
+            const reloadFamily = String(rootIdRef.current ?? root)
+            void Promise.resolve(loadDocRef.current(reloadFamily)).then((payload) => {
+              if (!mountedRef.current) return
+              if (String(rootIdRef.current ?? '') !== reloadFamily) return
+              const loaded = payload?.doc
+              if (loaded !== null && loaded !== undefined && (loaded.sessions ?? []).length > 0) {
+                lastFingerprintRef.current = mindmapDocFingerprint(loaded)
+                setDoc(loaded)
+                if (String(loaded.rootSessionId) !== reloadFamily) reanchorTo(String(loaded.rootSessionId))
+              }
+            }).catch(() => { /* the next sync retries */ })
+          }
+        })
+        .finally(() => {
+          savingRef.current -= 1
+          forkingRef.current = false
+          if (mountedRef.current && foldQueueRef.current.length > 0) drainFoldRef.current?.()
+        })
+    }
+
+    const startDrag = (event) => {
+      const d = sortDragRef.current
+      if (d === null || d.phase !== 'pending') return
+      if (forkingRef.current) {
+        sortDragRef.current = null
+        return
+      }
+      const docNow = docRef.current
+      const layoutNow = layoutRef.current
+      if (docNow === null || layoutNow === null || rootIdRef.current === null) {
+        sortDragRef.current = null
+        return
+      }
+      const topOrder = mindmapTopLevelOrder(docNow)
+      if (topOrder.length < 2 || !topOrder.includes(d.sourceId)) {
+        sortDragRef.current = null
+        return
+      }
+      const groups = mindmapTopLevelGroups(docNow, layoutNow)
+      const groupById = new Map(groups.map(group => [group.id, group]))
+      if (groups.length !== topOrder.length || topOrder.some(id => !groupById.has(id))) {
+        sortDragRef.current = null
+        return
+      }
+      d.phase = 'dragging'
+      d.topOrder = topOrder
+      d.others = topOrder.filter(id => id !== d.sourceId)
+      d.groupById = groupById
+      d.layoutWidth = layoutNow.width
+      d.layoutHeight = layoutNow.height
+      /* Re-anchor the grab point to the card's CURRENT rect: a sync that landed between press
+         and threshold (pending is not frozen) may have moved the map under the pointer. */
+      const liveRect = d.headEl.getBoundingClientRect()
+      d.offsetX = event.clientX - liveRect.left
+      d.offsetY = event.clientY - liveRect.top
+      createOverlay(d)
+      try {
+        viewportEl.setPointerCapture(d.pointerId)
+      } catch {
+        /* window pointer listeners still keep the drag alive */
+      }
+      setHoverKey(undefined)
+      setSortDragSourceId(d.sourceId)
+      d.clientX = event.clientX
+      d.clientY = event.clientY
+      updateOverlay(d)
+      maybeAutoPan(d)
+    }
+
+    const onPointerDown = (event) => {
+      if (event.button !== 0 || event.isPrimary === false) return
+      if (sortDragRef.current !== null) return
+      if (forkingRef.current) return
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (target.closest('button, a, input, textarea, select, [contenteditable="true"]') !== null) return
+      const headEl = target.closest('.dsh-ws-mindmap-head[data-sort-draggable]')
+      if (headEl === null) return
+      const sourceId = headEl.getAttribute('data-sort-session')
+      if (sourceId === null || sourceId === '') return
+      const docNow = docRef.current
+      if (docNow === null || rootIdRef.current === null) return
+      const topOrder = mindmapTopLevelOrder(docNow)
+      if (topOrder.length < 2 || !topOrder.includes(sourceId)) return
+      const rect = headEl.getBoundingClientRect()
+      sortDragRef.current = {
+        phase: 'pending',
+        pointerId: event.pointerId,
+        sourceId,
+        startX: event.clientX,
+        startY: event.clientY,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        offsetX: event.clientX - rect.left,
+        offsetY: event.clientY - rect.top,
+        headEl,
+        ghost: null,
+        chip: null,
+        line: null,
+        autoRaf: 0,
+        over: false,
+        targetIndex: undefined,
+        newTopOrder: undefined,
+        noop: true,
+        topOrder: undefined,
+        others: undefined,
+        groupById: undefined,
+        layoutWidth: undefined,
+        layoutHeight: undefined,
+      }
+      lastSortDragEndRef.current = 0
+    }
+
+    const onPointerMove = (event) => {
+      const d = sortDragRef.current
+      if (d === null || d.pointerId !== event.pointerId) return
+      d.clientX = event.clientX
+      d.clientY = event.clientY
+      if (d.phase === 'pending') {
+        if (Math.hypot(event.clientX - d.startX, event.clientY - d.startY) < MINDMAP_SORT_THRESHOLD) return
+        startDrag(event)
+        if (sortDragRef.current !== d || d.phase !== 'dragging') return
+      } else if (d.phase !== 'dragging') {
+        return
+      }
+      updateOverlay(d)
+      maybeAutoPan(d)
+    }
+
+    const onPointerUp = (event) => {
+      const d = sortDragRef.current
+      if (d === null || d.pointerId !== event.pointerId) return
+      if (d.phase !== 'dragging') {
+        sortDragRef.current = null
+        return
+      }
+      d.clientX = event.clientX
+      d.clientY = event.clientY
+      updateOverlay(d)
+      const topOrder = d.over === true && d.noop !== true && Array.isArray(d.newTopOrder)
+        ? d.newTopOrder
+        : null
+      finishCleanup(d)
+      lastSortDragEndRef.current = Date.now()
+      if (topOrder === null) return
+      if (forkingRef.current) return
+      applySortOrder(topOrder)
+    }
+
+    const onPointerCancel = (event) => {
+      const d = sortDragRef.current
+      if (d === null || d.pointerId !== event.pointerId) return
+      cancelSortDrag()
+    }
+
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape' || sortDragRef.current === null) return
+      event.preventDefault()
+      cancelSortDrag()
+    }
+
+    const onBlur = () => {
+      if (sortDragRef.current !== null) cancelSortDrag()
+    }
+
+    /* A new gesture on ANY target means the post-drag click guard has done its job: clear it so
+       a click on an unrelated card a moment after a drag is never swallowed. The click the
+       browser synthesizes right after the drag has no intervening pointerdown and stays
+       suppressed. */
+    const onAnyPointerDown = () => { lastSortDragEndRef.current = 0 }
+
+    viewportEl.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('pointerdown', onAnyPointerDown)
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('pointercancel', onPointerCancel)
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      viewportEl.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('pointerdown', onAnyPointerDown)
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerCancel)
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('blur', onBlur)
+      cancelSortDrag()
+      sortDragCancelRef.current = null
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase.status, clientToWorld, panBy, getView, showNoticeError, reanchorTo])
 
   /* Cards whose AI summary is being generated: union of the Host's background queue (per
      sync) and local manual regenerations. Keyed like the layout cards (`sessionId:seq`) for
@@ -2560,14 +3054,19 @@ export function MindMapView({ sessionId, useSessions, loadDoc, saveDoc, syncDoc,
       isEnd: clickAction === 'switch',
       ringPalette,
       onOpen: openCard,
-      onHover: setHoverKey,
+      onHover: setHoverKeySafe,
     }
+    /* Only the nodes of the branch being dragged receive this prop (not an explicit undefined
+       for every other node), so React.memo keeps the rest of the canvas untouched. */
+    if (dragSourceIds.has(String(entry.sessionId))) common.isDragSource = true
     if (entry.kind === 'root') {
       return h(MindMapRootNode, { ...common, onMenu: openCardMenu })
     }
     if (entry.kind === 'head') {
+      const topLevel = !entry.session?.parentSessionId
       return h(MindMapSessionHead, {
         ...common,
+        ...(topLevel ? { canSort: canSortTopSessions } : {}),
         title,
         isRunning,
         onMenu: openCardMenu,

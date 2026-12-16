@@ -892,6 +892,9 @@ export const en = {
   'mindmap.view.restore': 'Restore view',
   'mindmap.view.restoreTitle': 'Reset the view size and position',
   'mindmap.noticeFailed': 'Operation failed: {message}',
+  'mindmap.sort.position': 'Position {n} of {total}',
+  'mindmap.sort.samePosition': 'Same position · {n} of {total}',
+  'mindmap.sort.failed': 'Failed to save session order: {message}',
   'mindmap.sidebar.empty': 'No mind-map sessions yet. Click the "Mind map" tab of a session to create one.',
   'mindmap.sidebar.branches': '{n} branches',
   'mindmap.sidebar.open': 'Open mind-map session',
@@ -1643,7 +1646,6 @@ export const en = {
   'tab.moveToPane': 'Move to the other pane',
   'tab.moveToPane.title': 'Move this tab to the other pane',
 }
-
 
 
 

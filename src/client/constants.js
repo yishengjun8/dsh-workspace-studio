@@ -269,6 +269,13 @@ export const MINDMAP_HEAD_H = 124
 export const MINDMAP_DEPTH_GAP = 64
 export const MINDMAP_ROW_GAP = 12
 export const MINDMAP_TEXT_MAX = 88
+/* Top-level session-head drag sort: pixels the pointer must travel before a press becomes a
+   drag; the viewport edge band (and per-frame pan speed) that scrolls a tall map during the
+   drag; and the window during which the click that follows a drag is swallowed. */
+export const MINDMAP_SORT_THRESHOLD = 4
+export const MINDMAP_SORT_EDGE = 56
+export const MINDMAP_SORT_PAN_SPEED = 10
+export const MINDMAP_SORT_CLICK_GUARD_MS = 400
 /* AI card summaries: the length is a SUGGESTION (prompt wording), not a hard bound; step 4 keeps the 48-char default on the slider grid. */
 export const MINDMAP_SUMMARY_DEFAULT_LENGTH = 48
 export const MINDMAP_SUMMARY_MIN_LENGTH = 20

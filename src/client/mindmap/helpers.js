@@ -113,6 +113,156 @@ export function mindmapApplyFoldIntent(doc, intent) {
   return { ...doc, sessions, updatedAt: Date.now() }
 }
 
+/* ---- top-level session sort (drag reorder of the leftmost session heads) ---- */
+
+/* The top-level sessions in display order: doc.sessions order, filtered to entries with no
+   parent (a falsy parentSessionId, the same test the layout uses). */
+export function mindmapTopLevelOrder(doc) {
+  const out = []
+  for (const session of doc?.sessions ?? []) {
+    if (session === null || session === undefined || typeof session?.sessionId !== 'string') continue
+    if (session.parentSessionId) continue
+    out.push(String(session.sessionId))
+  }
+  return out
+}
+
+/* Every session id in a top-level branch: the top-level session plus all of its descendants. */
+export function mindmapBranchSessionIds(doc, topSessionId) {
+  const root = String(topSessionId)
+  const children = new Map()
+  for (const session of doc?.sessions ?? []) {
+    if (session === null || session === undefined || typeof session?.sessionId !== 'string') continue
+    if (!session.parentSessionId) continue
+    const parent = String(session.parentSessionId)
+    const list = children.get(parent)
+    if (list === undefined) children.set(parent, [String(session.sessionId)])
+    else list.push(String(session.sessionId))
+  }
+  const out = new Set([root])
+  const stack = [root]
+  while (stack.length > 0) {
+    const id = stack.pop()
+    for (const child of children.get(id) ?? []) {
+      if (out.has(child)) continue
+      out.add(child)
+      stack.push(child)
+    }
+  }
+  return out
+}
+
+/* Row geometry of the top-level branches, in top-level order. Each group carries its head
+   node's top and vertical center (the drop boundary) and the bottom of the branch's last row
+   (the insertion line when dropping after the last remaining branch). */
+export function mindmapTopLevelGroups(doc, layout) {
+  const topIds = mindmapTopLevelOrder(doc)
+  if (topIds.length === 0) return []
+  const sessionsById = new Map()
+  for (const session of doc?.sessions ?? []) {
+    if (session !== null && session !== undefined && typeof session?.sessionId === 'string') {
+      sessionsById.set(String(session.sessionId), session)
+    }
+  }
+  const topSet = new Set(topIds)
+  const topOf = new Map()
+  const resolveTop = (id) => {
+    if (topSet.has(id)) return id
+    if (topOf.has(id)) return topOf.get(id)
+    let cursor = id
+    const seen = new Set()
+    let top
+    while (!seen.has(cursor)) {
+      seen.add(cursor)
+      const session = sessionsById.get(cursor)
+      if (session === undefined) break
+      if (!session.parentSessionId) { top = cursor; break }
+      cursor = String(session.parentSessionId)
+    }
+    if (top !== undefined) topOf.set(id, top)
+    return top
+  }
+  const groups = new Map()
+  for (const id of topIds) {
+    groups.set(id, { id, headY: undefined, headCenterY: undefined, lastRowBottomY: -Infinity })
+  }
+  for (const node of layout?.nodes ?? []) {
+    if (node === null || node === undefined) continue
+    const sessionId = node.sessionId === undefined || node.sessionId === null
+      ? undefined
+      : String(node.sessionId)
+    if (sessionId === undefined) continue
+    const top = resolveTop(sessionId)
+    if (top === undefined) continue
+    const group = groups.get(top)
+    if (group === undefined) continue
+    if (node.kind === 'head' && sessionId === top) {
+      group.headY = node.y
+      group.headCenterY = node.y + node.height / 2
+    }
+    const bottom = node.y + node.height
+    if (bottom > group.lastRowBottomY) group.lastRowBottomY = bottom
+  }
+  return topIds
+    .map(id => groups.get(id))
+    .filter(group => group !== undefined
+      && group.headY !== undefined
+      && group.headCenterY !== undefined
+      && Number.isFinite(group.lastRowBottomY))
+}
+
+/* Move one top-level id to `insertIndex` among the OTHER top-level ids (0 = before the first
+   remaining id; other.length = after the last). Returns a new array even for a no-op. */
+export function mindmapMoveTopLevelOrder(order, sourceId, insertIndex) {
+  const ids = Array.isArray(order) ? order.map(String) : []
+  const source = String(sourceId)
+  if (!ids.includes(source)) return ids.slice()
+  const others = ids.filter(id => id !== source)
+  const raw = Number(insertIndex)
+  const index = Number.isFinite(raw)
+    ? Math.max(0, Math.min(others.length, Math.floor(raw)))
+    : others.length
+  others.splice(index, 0, source)
+  return others
+}
+
+/* Reorder ONLY the top-level entries of doc.sessions, leaving every nested entry in its
+   original array slot and relative position. Returns the same doc for a no-op or a malformed
+   order (wrong set / duplicate ids). A display-order change does not touch turns, n/t, fork
+   anchors or summaries. */
+export function mindmapReorderTopSessions(doc, topOrder) {
+  if (doc === null || doc === undefined || !Array.isArray(doc.sessions) || !Array.isArray(topOrder)) return doc
+  const sessionsById = new Map()
+  let topCount = 0
+  for (const session of doc.sessions) {
+    if (session === null || session === undefined) continue
+    if (session.parentSessionId) continue
+    if (typeof session.sessionId !== 'string') return doc
+    topCount += 1
+    sessionsById.set(String(session.sessionId), session)
+  }
+  if (topOrder.length !== topCount) return doc
+  const nextTop = []
+  const seen = new Set()
+  for (const id of topOrder) {
+    const key = String(id)
+    if (!sessionsById.has(key) || seen.has(key)) return doc
+    seen.add(key)
+    nextTop.push(sessionsById.get(key))
+  }
+  let index = 0
+  let changed = false
+  const sessions = doc.sessions.map((session) => {
+    if (session === null || session === undefined || session.parentSessionId) return session
+    const replacement = nextTop[index]
+    index += 1
+    if (replacement !== session) changed = true
+    return replacement
+  })
+  if (!changed) return doc
+  return { ...doc, sessions, updatedAt: Date.now() }
+}
+
 /* Plan of a card deletion: the card and every later card in its session chain are cut, the
    session is re-created from the previous card via a fork, and the old session (plus every
    session hanging off a removed card) is archived. An empty placeholder or a session's first

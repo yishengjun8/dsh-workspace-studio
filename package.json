@@ -1,7 +1,7 @@
 {
   "name": "@yishengjun8/dsh-workspace-studio",
   "description": "DeepSeek Harness single-package plugin: workspace-confined editable file API, CodeMirror 6 editor, and a three-pane workspace-studio Web layout",
-  "version": "1.0.161",
+  "version": "1.0.162",
   "engines": {
     "dsh": "^0.3.0-rc.2"
   },
@@ -107,7 +107,6 @@
   ],
   "license": "MIT"
 }
-
 
 
 

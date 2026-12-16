@@ -891,6 +891,9 @@ export const zh = {
   'mindmap.view.restore': '还原视图',
   'mindmap.view.restoreTitle': '将视图大小与位置还原',
   'mindmap.noticeFailed': '操作失败：{message}',
+  'mindmap.sort.position': '第 {n} / {total} 位',
+  'mindmap.sort.samePosition': '原位 · 第 {n} / {total} 位',
+  'mindmap.sort.failed': '保存会话顺序失败：{message}',
   'mindmap.sidebar.empty': '还没有导图会话。点击会话的「导图」标签即可创建。',
   'mindmap.sidebar.branches': '{n} 个分支',
   'mindmap.sidebar.open': '打开导图会话',
@@ -1643,7 +1646,6 @@ export const zh = {
   'tab.moveToPane': '移到另一栏',
   'tab.moveToPane.title': '把此标签移到另一栏',
 }
-
 
 
 

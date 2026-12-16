@@ -24,7 +24,7 @@ The preview pane sits left of the chat by default and can move to the right in s
 | ✏️ **Edit on open** | CodeMirror 6, 14 encodings, staging drafts, three-way merge on save; diff marks plus a scrollbar change ruler, and **never a silent overwrite**. |
 | 🏃 **Run console** | Run scripts and `.exe` files in the lower half of the preview with live stdout / stderr; interpreters are configurable per file or per extension. |
 | 🛡️ **Command file permissions** | Analyze which files an Agent `bash` / `pwsh` command will write before it runs; prompt for unrecorded targets, persist grants. **New sessions / mind maps are paused by default**; resume a scope on its File modification permissions page. |
-| 🧭 **Conversation branch map** | Fork at any turn, click to switch, watch streaming turns, use optional AI summaries, and fold cards — while the chat stays open. |
+| 🧭 **Conversation branch map** | Fork at any turn, click to switch, watch streaming turns, use optional AI summaries, fold cards, and drag top-level session branches to reorder them — while the chat stays open. |
 | 🎼 **AI Music Workshop** | 12 VCSL instruments, multi-track arrangement, piano roll and 16-step drums, AI composition, chat collaboration, chat auto-generation, and WAV / MIDI export. |
 | 🎯 **Editor context** | Inject the open file, selected code, or score state into the conversation; collapse it to a one-line chip and keep titles clean. |
 | 📊 **Collections / mobile / token stats / updates** | Filter workspaces by collection; switch to the phone-column layout; inspect per-model usage; update the plugin from Settings. |
@@ -45,6 +45,7 @@ The preview pane sits left of the chat by default and can move to the right in s
 - **Click a leaf card to switch branches**; click a middle turn to **fork a new branch there**. Every branch belongs to the same map.
 - A generating session shows a **Generating…** card with a flowing halo and dashed edge; click it to follow the live output.
 - Optional AI card summaries; hover a card to fold it into an **×N folded card**; pan with the hand tool and zoom with the wheel.
+- Press and drag a **top-level session head in the leftmost column** to reorder its whole branch (head + question cards + child branches); the order is stored in the mind-map document.
 - Deleting a card **truncates the conversation** at that point; archiving the whole map has no restore path, so both ask for confirmation first.
 
 ### 3. From one sentence to a piece of music

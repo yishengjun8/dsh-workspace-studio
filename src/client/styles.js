@@ -930,6 +930,24 @@ html.dsh-ws-mobile-on .dsh-ws-mindmap-header-button{display:none}
 /* Settings color swatch for the mind-map highlight pickers. */
 .dsh-ws-mindmap-hidden-row{display:none!important}
 .dsh-ws-mindmap-no-overflow{display:none!important}
+/* Top-level session-head drag sort. Only the leftmost head cards carry data-sort-draggable;
+   the grab cursor is the sole hover affordance (no dot handle was requested). The drag keeps
+   a body-level ghost (a scaled clone of the head), a full-width insertion line and a
+   position chip; the whole source branch dims through the class the view passes down. */
+.dsh-ws-mindmap-head[data-sort-draggable]{cursor:grab;touch-action:none;user-select:none}
+.dsh-ws-mindmap-head[data-sort-draggable]:active{cursor:grabbing}
+.dsh-ws-mindmap-node.dsh-ws-mindmap-sort-source{opacity:.32;filter:saturate(.65)}
+body.dsh-ws-mindmap-sort-dragging,body.dsh-ws-mindmap-sort-dragging *{cursor:grabbing!important;user-select:none!important}
+.dsh-ws-mindmap-sort-dragging-root .dsh-ws-mindmap-canvas{pointer-events:none}
+.dsh-ws-mindmap-sort-ghost{position:fixed;z-index:70;pointer-events:none;opacity:.97;filter:drop-shadow(0 18px 28px rgba(0,0,0,.5))}
+.dsh-ws-mindmap-sort-ghost .dsh-ws-mindmap-head{position:absolute;left:0;top:0;box-shadow:0 16px 34px rgba(0,0,0,.48)}
+.dsh-ws-mindmap-sort-ghost .dsh-ws-mindmap-head-actions{display:none!important}
+.dsh-ws-mindmap-sort-line{position:fixed;z-index:69;display:none;height:3px;border-radius:3px;background:var(--dsw-alias-state-business-primary);box-shadow:0 0 0 1px color-mix(in srgb,var(--dsw-alias-state-business-primary) 25%,transparent),0 0 14px color-mix(in srgb,var(--dsw-alias-state-business-primary) 38%,transparent);pointer-events:none}
+.dsh-ws-mindmap-sort-line::before{content:'';position:absolute;left:-4px;top:-4px;width:11px;height:11px;border-radius:50%;background:var(--dsw-alias-state-business-primary)}
+.dsh-ws-mindmap-sort-line[data-noop]{background:var(--dsw-alias-label-tertiary);box-shadow:none}
+.dsh-ws-mindmap-sort-line[data-noop]::before{background:var(--dsw-alias-label-tertiary)}
+.dsh-ws-mindmap-sort-chip{position:fixed;z-index:71;display:none;padding:4px 9px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-business-primary) 55%,transparent);border-radius:999px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-size:11px;line-height:15px;white-space:nowrap;pointer-events:none;box-shadow:var(--dsw-shadow-elevated,0 8px 22px rgba(0,0,0,.38));box-sizing:border-box}
+.dsh-ws-mindmap-sort-chip[data-noop]{border-color:var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary)}
 /* Sidebar mind-map session entries: rendered inside each workspace group's session list; flat / search modes use a region-area fallback seat instead. Draggable to reorder; right-click menu (rename / reveal). Empty containers collapse. */
 .dsh-ws-sidebar-mindmaps{min-width:0;display:flex;flex-direction:column;gap:2px;padding:2px 8px 4px;box-sizing:border-box}
 .dsh-ws-sidebar-mindmaps:empty{display:none}
@@ -2385,7 +2403,6 @@ body[data-ds-dark-theme] .dsh-ws-music-select{color-scheme:dark}
 .dsh-ws-panes[data-split] .dsh-ws-pane:not([data-focused]) .dsh-ws-preview-tab[data-fixed-slot][data-active] .dsh-ws-preview-tab-mindmap,.dsh-ws-panes[data-split] .dsh-ws-pane:not([data-focused]) .dsh-ws-preview-tab[data-fixed-slot][data-active] .dsh-ws-preview-tab-permissions,.dsh-ws-panes[data-split] .dsh-ws-pane:not([data-focused]) .dsh-ws-preview-tab[data-fixed-slot][data-active] .dsh-ws-preview-tab-music{background:color-mix(in srgb,var(--dsh-ws-fixed-accent) 14%,transparent);color:var(--dsh-ws-fixed-ink)}
 .dsh-ws-panes[data-split] .dsh-ws-pane:not([data-focused]) .dsh-ws-preview-tab[data-fixed-slot][data-active] .dsh-ws-preview-tab-close{color:inherit}
 `
-
 
 
 

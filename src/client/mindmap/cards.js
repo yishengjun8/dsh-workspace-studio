@@ -69,7 +69,7 @@ const cardPill = ({ label, title, tone, icon, side, disabled, run }) => h('butto
 }, icon === undefined ? null : mindmapActionIcon(icon), label)
 
 export const MindMapCard = memo(function MindMapCard({
-  entry, title, isCurrent, isStreaming, isSummarizing, summary, streamingQuestion, isAncestor, isHover, isHoverAncestor, hintAction, isEnd, ringPalette, onOpen, onMenu, onHover, peeked, onFoldPill, onFoldNowPill, onUnfoldCardPill, onSummarizeCard, summaryEnabled,
+  entry, title, isCurrent, isStreaming, isSummarizing, summary, streamingQuestion, isAncestor, isHover, isHoverAncestor, hintAction, isEnd, ringPalette, onOpen, onMenu, onHover, peeked, onFoldPill, onFoldNowPill, onUnfoldCardPill, onSummarizeCard, summaryEnabled, isDragSource,
 }) {
   /* Ring cards (the streaming card + its parent) are the pair's single visual
      signal: selection/hover border/glow classes are suppressed on both so a
@@ -85,6 +85,7 @@ export const MindMapCard = memo(function MindMapCard({
     + (isAncestor && !ringed ? ' dsh-ws-mindmap-node-ancestor' : '')
     + (isHoverAncestor && !ringed ? ' dsh-ws-mindmap-node-hover-ancestor' : '')
     + (isHover && !ringed ? ' dsh-ws-mindmap-node-hover' : '')
+    + (isDragSource ? ' dsh-ws-mindmap-sort-source' : '')
   const turn = entry.turn
   /* Bottom-right 总结卡片 pill: only for a real, completed turn with the AI-summary
      feature on (with it off the Host rejects every summary request, so the corner falls
@@ -266,7 +267,7 @@ export const MindMapCard = memo(function MindMapCard({
    single-card unfold belongs to the PEEKED cards the click produces, and the run-wide
    unfold stays on the menu's fold box. */
 export const MindMapFoldedCard = memo(function MindMapFoldedCard({
-  entry, title, isCurrent, isAncestor, isHover, isHoverAncestor, hintAction, ringPalette, onOpen, onMenu, onHover, summary,
+  entry, title, isCurrent, isAncestor, isHover, isHoverAncestor, hintAction, ringPalette, onOpen, onMenu, onHover, summary, isDragSource,
 }) {
   const ringed = ringPalette !== undefined
   const classes = 'dsh-ws-mindmap-node dsh-ws-mindmap-branchcard dsh-ws-mindmap-folded'
@@ -275,6 +276,7 @@ export const MindMapFoldedCard = memo(function MindMapFoldedCard({
     + (isAncestor && !ringed ? ' dsh-ws-mindmap-node-ancestor' : '')
     + (isHoverAncestor && !ringed ? ' dsh-ws-mindmap-node-hover-ancestor' : '')
     + (isHover && !ringed ? ' dsh-ws-mindmap-node-hover' : '')
+    + (isDragSource ? ' dsh-ws-mindmap-sort-source' : '')
   const count = Number.isSafeInteger(entry.foldCount) && entry.foldCount > 0 ? entry.foldCount : 1
   const body = summary !== undefined && summary !== ''
     ? summary
@@ -356,7 +358,7 @@ export const MindMapRootNode = memo(function MindMapRootNode({ entry, isAncestor
    appears: archive this session + its branches on the left, summarize this session on the right. */
 export const MindMapSessionHead = memo(function MindMapSessionHead({
   entry, title, isCurrent, isRunning, isAncestor, isHover, isHoverAncestor, ringPalette, onOpen, onMenu, onHover, summary, isSummarizing, isQueued,
-  onArchive, onSummarize, canSummarize, summaryEnabled,
+  onArchive, onSummarize, canSummarize, summaryEnabled, canSort, isDragSource,
 }) {
   const ringed = ringPalette !== undefined
   const classes = 'dsh-ws-mindmap-node dsh-ws-mindmap-head'
@@ -365,6 +367,7 @@ export const MindMapSessionHead = memo(function MindMapSessionHead({
     + (isAncestor && !ringed ? ' dsh-ws-mindmap-node-ancestor' : '')
     + (isHoverAncestor && !ringed ? ' dsh-ws-mindmap-node-hover-ancestor' : '')
     + (isHover && !ringed ? ' dsh-ws-mindmap-node-hover' : '')
+    + (isDragSource ? ' dsh-ws-mindmap-sort-source' : '')
   const turns = entry.session?.turns ?? []
   const countLabel = turns.length > 0
     ? translate('mindmap.rounds', { n: turns.length })
@@ -391,6 +394,11 @@ export const MindMapSessionHead = memo(function MindMapSessionHead({
   }
   return h('div', {
     className: classes,
+    /* Only a top-level head with another top-level sibling is draggable; the view delegates
+       pointerdown and reads data-sort-session off this element. No extra hover handle is
+       rendered (the user explicitly removed the six-dot hint). */
+    'data-sort-session': String(entry.sessionId),
+    ...(canSort === true ? { 'data-sort-draggable': '' } : {}),
     key: entry.key,
     onClick: () => { onOpen(entry) },
     onMouseEnter: () => { onHover(entry.key) },
