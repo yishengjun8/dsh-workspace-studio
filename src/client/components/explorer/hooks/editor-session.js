@@ -114,14 +114,15 @@ export function useEditorSession({
             text,
           }
         })()
-    // Dirty = "differs from the committed snapshot"; a clean selection verifies against the source revision, a dirty one sends the selection verbatim.
+    // Dirty = "differs from the committed snapshot"; a clean selection verifies against the source revision, a dirty one sends the selection verbatim. A preview without a string revision (a truncated file read returns none, normalized to null by the preview payload) cannot be verified against disk, so it takes the dirty path and sends its text.
+    const revision = typeof preview.revision === 'string' ? preview.revision : undefined
     publishEditorContext({
       workspaceId: String(workspace.workspaceId),
       path: activeTab.path,
       // Carrying preview.encoding lets the server verify a clean selection against the same decode.
       encoding: preview.encoding,
-      dirty: text !== baseText.current || preview.revision === undefined,
-      revision: preview.revision ?? undefined,
+      dirty: text !== baseText.current || revision === undefined,
+      revision,
       selection,
       symlink: Boolean(activeTab.symlink),
       maxContextBytes: preview.maxContextBytes,

@@ -43,6 +43,7 @@ import { installOpenResourceRouter } from './open-resource.js'
 import { resourceNoticeStore } from './ui-notice.js'
 import { installPlanResources } from './plan-open.js'
 import { installOfficeFaces, installRemoteFaces } from './renderers/remote.js'
+import { installInlineMedia } from './components/comfyui/inline-media.js'
 /* The shared icon set of the harness shell. ui-commands dresses its own built-in Host
    commands (goal/plan/compact/鈥? from a table it owns; a client-registered command gets no
    glyph unless it brings one, so /init takes its row face from the same set. */
@@ -53,6 +54,7 @@ import { IconDeliverDocRegular } from '@deepseek-ai/dsh-client-ui-primitives'
    existing component call sites and prop shapes unchanged. */
 const WorkspaceExplorer = lazyComponent(() => import('./chunks/explorer.js'), 'WorkspaceExplorer')
 const ExplorerSettingsSection = lazyComponent(() => import('./chunks/settings.js'), 'ExplorerSettingsSection')
+const ComfyUIToolCard = lazyComponent(() => import('./chunks/comfyui-card.js'), 'ComfyUIToolCard')
 
 export function AppFrame(props) {
   const panels = props.useStore(state => state)
@@ -740,6 +742,22 @@ export function createStudio(ctx, shared) {
   /* Chat edit/write rows: default-open Studio row with the merged diff view,
      shadowing the shipped FileMutationRow for the edit/write keys. */
   registerStudioFileMutationToolview(ctx)
+  /* ComfyUI agent tools: a lightweight card for the two tool rows. The panel/dialog bundle
+     stays behind its own lazy chunk; this card chunk only contains the small progress/file
+     links view. */
+  ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
+    name: 'tool.call.toolview', key: 'comfyui_workflow',
+  }, ComfyUIToolCard))
+  ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
+    name: 'tool.call.toolview', key: 'comfyui_run',
+  }, ComfyUIToolCard))
+  /* Generated video/audio links in chat get an inline player. This tiny observer only adds
+     a player next to links pointing at the signed media route, so it must run before a
+     ComfyUI panel is ever opened. */
+  ctx.effect(() => {
+    if (typeof document === 'undefined') return undefined
+    return installInlineMedia()
+  }, 'workspace-studio: ComfyUI inline media')
   /* Route the chat's resource-open path (ctx.sidebarRight.openResource) into the
      plugin's own preview tabs, since the harness right-Sidebar seat never
      mounts under this root layout. A plan address resolves through the harness

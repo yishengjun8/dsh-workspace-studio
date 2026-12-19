@@ -76,9 +76,80 @@ const ROUTES = Object.freeze({
   musicCollabAck: { path: '/music/collab/patch/ack', failure: { code: 'music-collab-failed', key: 'error.music.collab-failed' } },
   musicJobs: { path: '/music/jobs', failure: { code: 'music-collab-failed', key: 'error.music.collab-failed' } },
   musicJobsAck: { path: '/music/jobs/ack', failure: { code: 'music-collab-failed', key: 'error.music.collab-failed' } },
+  /* ComfyUI workshop: every route the Host exposes under /comfyui, mirrored here. The legacy
+     paths are mapped once in COMFY_ROUTE_TABLE below; the single transport still lives here. */
+  comfyConfig: { path: '/comfyui/config', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyTest: { path: '/comfyui/test', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyWorkflows: { path: '/comfyui/workflows', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyWorkflowRecognize: { path: '/comfyui/workflows/recognize', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyWorkflowInputOptions: { path: '/comfyui/workflows/input-options', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyWorkflowRefreshParams: { path: '/comfyui/workflows/refresh-params', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyWorkflowRun: { path: '/comfyui/workflows/run', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyWorkflowDelete: { path: '/comfyui/workflows/delete', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyWorkflowSkill: { path: '/comfyui/workflows/skill', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyWorkflowSkillImport: { path: '/comfyui/workflows/skill/import', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyWorkflowSkillReveal: { path: '/comfyui/workflows/skill/reveal', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyWorkflowSkillRaw: { path: '/comfyui/workflows/skill/raw', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' } },
+  comfyWorkflowImportAnalyze: { path: '/comfyui/workflows/import/analyze', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyWorkflowImportApply: { path: '/comfyui/workflows/import/apply', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyWorkflowExportLink: { path: '/comfyui/workflows/export-link', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyComfyWorkflows: { path: '/comfyui/comfy-workflows', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyComfyWorkflowAnalyze: { path: '/comfyui/comfy-workflows/analyze', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyComfyWorkflowExtract: { path: '/comfyui/comfy-workflows/extract', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyLoadarea: { path: '/comfyui/loadarea', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyCurrentImage: { path: '/comfyui/current-image', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyUpload: { path: '/comfyui/upload', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyMediaSize: { path: '/comfyui/media-size', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyMediaLookup: { path: '/comfyui/media-lookup', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyMediaHash: { path: '/comfyui/media-hash', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyMediaUrl: { path: '/comfyui/media-url', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyAssets: { path: '/comfyui/assets', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyAssetsDelete: { path: '/comfyui/assets/delete', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyAssetsIngest: { path: '/comfyui/assets/ingest', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyQueue: { path: '/comfyui/queue', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyJobs: { path: '/comfyui/jobs', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyJobsMedia: { path: '/comfyui/jobs/media', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
+  comfyJobsActions: { path: '/comfyui/jobs/actions', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
 })
 
 const DEFAULT_FAILURE = Object.freeze({ code: 'request-failed', key: 'error.request-failed' })
+/* Legacy ComfyUI endpoint paths used by the ported panel -> this plugin's route mirror. Keeping
+   one explicit table means the route-mirror guard sees every entry and the panel's existing
+   call sites do not have to invent new names. */
+const COMFY_ROUTE_TABLE = Object.freeze({
+  '/comfyui/config': ROUTES.comfyConfig,
+  '/comfyui/test': ROUTES.comfyTest,
+  '/comfyui/workflows': ROUTES.comfyWorkflows,
+  '/comfyui/workflows/recognize': ROUTES.comfyWorkflowRecognize,
+  '/comfyui/workflows/input-options': ROUTES.comfyWorkflowInputOptions,
+  '/comfyui/workflows/refresh-params': ROUTES.comfyWorkflowRefreshParams,
+  '/comfyui/workflows/run': ROUTES.comfyWorkflowRun,
+  '/comfyui/workflows/delete': ROUTES.comfyWorkflowDelete,
+  '/comfyui/workflows/skill': ROUTES.comfyWorkflowSkill,
+  '/comfyui/workflows/skill/import': ROUTES.comfyWorkflowSkillImport,
+  '/comfyui/workflows/skill/reveal': ROUTES.comfyWorkflowSkillReveal,
+  '/comfyui/workflows/skill/raw': ROUTES.comfyWorkflowSkillRaw,
+  '/comfyui/workflows/import/analyze': ROUTES.comfyWorkflowImportAnalyze,
+  '/comfyui/workflows/import/apply': ROUTES.comfyWorkflowImportApply,
+  '/comfyui/workflows/export-link': ROUTES.comfyWorkflowExportLink,
+  '/comfyui/comfy-workflows': ROUTES.comfyComfyWorkflows,
+  '/comfyui/comfy-workflows/analyze': ROUTES.comfyComfyWorkflowAnalyze,
+  '/comfyui/comfy-workflows/extract': ROUTES.comfyComfyWorkflowExtract,
+  '/comfyui/loadarea': ROUTES.comfyLoadarea,
+  '/comfyui/current-image': ROUTES.comfyCurrentImage,
+  '/comfyui/upload': ROUTES.comfyUpload,
+  '/comfyui/media-size': ROUTES.comfyMediaSize,
+  '/comfyui/media-lookup': ROUTES.comfyMediaLookup,
+  '/comfyui/media-hash': ROUTES.comfyMediaHash,
+  '/comfyui/media-url': ROUTES.comfyMediaUrl,
+      '/comfyui/assets': ROUTES.comfyAssets,
+      '/comfyui/assets/delete': ROUTES.comfyAssetsDelete,
+      '/comfyui/assets/ingest': ROUTES.comfyAssetsIngest,
+  '/comfyui/queue': ROUTES.comfyQueue,
+  '/comfyui/jobs': ROUTES.comfyJobs,
+  '/comfyui/jobs/media': ROUTES.comfyJobsMedia,
+  '/comfyui/jobs/actions': ROUTES.comfyJobsActions,
+})
 /* The mind-map endpoints that run a synchronous LLM call on the Host and therefore need the long timeout. */
 const MINDMAP_LLM_ROUTES = new Set([ROUTES.mindmapRegenerate.path, ROUTES.mindmapRegenerateAll.path, ROUTES.mindmapSummarize.path])
 
@@ -118,8 +189,8 @@ function queryString(query) {
  *   rejects the response as malformed. Receives the HTTP status so the error can name it.
  */
 async function request(route, options = {}) {
-  const { binary = false, method = 'GET', query, body, contentType, headers: extraHeaders, keepalive = false, timeoutMs = REQUEST_TIMEOUT_MS, signal, decode } = options
-  const headers = { accept: binary ? 'audio/ogg' : 'application/json', ...extraHeaders }
+  const { binary = false, method = 'GET', query, body, contentType, accept = binary ? 'audio/ogg' : 'application/json', headers: extraHeaders, keepalive = false, timeoutMs = REQUEST_TIMEOUT_MS, signal, decode } = options
+  const headers = { accept, ...extraHeaders }
   let payloadBody
   if (body !== undefined) {
     if (typeof body === 'string') {
@@ -127,6 +198,10 @@ async function request(route, options = {}) {
       payloadBody = body
     } else if (body instanceof Uint8Array || body instanceof ArrayBuffer) {
       headers['content-type'] = contentType ?? 'application/octet-stream'
+      payloadBody = body
+    } else if (typeof FormData !== 'undefined' && body instanceof FormData) {
+      /* Multipart upload (ComfyUI's /upload contract): leave Content-Type alone so the browser
+         supplies the boundary. This is still the single transport path. */
       payloadBody = body
     } else {
       headers['content-type'] = 'application/json'
@@ -159,6 +234,28 @@ async function request(route, options = {}) {
   const value = decode(payload, response.status)
   if (value === undefined) throw invalidResponse(route, response.status)
   return value
+}
+
+/**
+ * One ComfyUI request. The argument keeps the legacy `/comfyui/...` path (query string
+ * included) so the ported panel code can stay close to its original shape; internally it is
+ * resolved through the route mirror above and sent by the same single transport.
+ */
+export function comfyRequest(legacyPath, options = {}) {
+  const marker = legacyPath.indexOf('?')
+  const path = marker < 0 ? legacyPath : legacyPath.slice(0, marker)
+  const route = COMFY_ROUTE_TABLE[path]
+  if (route === undefined) throw new Error(`workspace-studio: unknown ComfyUI route ${path}`)
+  const search = marker < 0 ? undefined : new URLSearchParams(legacyPath.slice(marker + 1))
+  const long = path === '/comfyui/upload'
+    || path === '/comfyui/workflows/import/analyze'
+    || path === '/comfyui/workflows/import/apply'
+    || path === '/comfyui/workflows/export-link'
+  return request(route, {
+    ...options,
+    query: options.query ?? search,
+    timeoutMs: options.timeoutMs ?? (long ? 300_000 : 120_000),
+  })
 }
 
 function invalidResponse(route, status) {
@@ -801,4 +898,3 @@ export function postPermissionAction(payload, signal) {
 export function clearPermissionAiCache(signal) {
   return permissionRequest(ROUTES.permissionsAiCache, { method: 'DELETE' }, signal)
 }
-

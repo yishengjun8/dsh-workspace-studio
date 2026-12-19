@@ -27,10 +27,12 @@ const REQUIRED_CHUNKS = [
   'client.explorer.js',
   'client.editor.js',
   'client.music.js',
+  'client.comfyui.js',
+  'client.comfyui-card.js',
   'client.mindmap.js',
   'client.settings.js',
 ]
-const HEAVY_MARKERS = ['@codemirror', 'EditorView', 'composeMusicScore', 'VCSL', 'dsh-ws-mindmap-canvas']
+const HEAVY_MARKERS = ['@codemirror', 'EditorView', 'composeMusicScore', 'VCSL', 'dsh-ws-mindmap-canvas', 'ComfyUIWorkshop']
 const BOOT_BUDGET = 100 * 1024
 
 const failures = []

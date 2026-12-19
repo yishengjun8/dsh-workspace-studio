@@ -4,7 +4,7 @@ import { clampFontPercent, CONFLICT_FONT_SIZE_DEFAULT, CONFLICT_FONT_SIZE_MAX, C
 import { translate } from '../../locale/index.js'
 import { clamp, diffColorVars, fileLabel, formatBytes, readOnlyReason, vcsStatusColorVars } from '../../format.js'
 import { copyText, defaultEntryName, entryNameError, entryPath, joinAbsolutePath, parentPath, pathBaseName, rewriteDirectoryMap, rewritePathMap, rewritePathSet, rewriteRelativePath, selectedLevelPath } from '../../paths.js'
-import { ancestorDirectoryPaths, dropIndexFromEvent, entryFromPreviewTab, isFixedSlotTab, isMindmapTab, isMusicTab, isPermissionTab, isPlanTab, isReviewTab, isSyntheticTab, isTemporaryTab, hasTabPath, isUnpersistedTab, mindmapRootIdOfTab, mindmapTabPath, musicTabPath, normalizePreviewSession, openPermanentTab, openPreviewTab, orderFixedSlotsFirst, paneOfTab, patchTab, permissionTabPath, planAddressOfTab, planTabPath, PREVIEW_PANE_BOTTOM, PREVIEW_PANE_TOP, promoteTemporaryTab, reviewAddressOfTab, reviewTabPath, rewritePreviewTabs, serializePreviewSession, tabsOfPane } from '../../preview-tabs.js'
+import { ancestorDirectoryPaths, comfyuiTabPath, dropIndexFromEvent, entryFromPreviewTab, isComfyUITab, isFixedSlotTab, isMindmapTab, isMusicTab, isPermissionTab, isPlanTab, isReviewTab, isSyntheticTab, isTemporaryTab, hasTabPath, isUnpersistedTab, mindmapRootIdOfTab, mindmapTabPath, musicTabPath, normalizePreviewSession, openPermanentTab, openPreviewTab, orderFixedSlotsFirst, paneOfTab, patchTab, permissionTabPath, planAddressOfTab, planTabPath, PREVIEW_PANE_BOTTOM, PREVIEW_PANE_TOP, promoteTemporaryTab, reviewAddressOfTab, reviewTabPath, rewritePreviewTabs, serializePreviewSession, tabsOfPane } from '../../preview-tabs.js'
 import { registerPreviewFontReset } from '../../preview-font.js'
 import { IconNewFile, IconNewFolder, IconRefresh, IconSearch } from '../../icons.js'
 import { encodingLabel, fetchEncodings, hostAbsoluteHref, openFileExternal, pollMusicJobRequest, rawFileUrl, requestFsOperation, revealInExplorer, uploadExternalFile, WorkspaceApiError } from '../../api.js'
@@ -50,6 +50,7 @@ import { shouldSkipPoll } from '../../poll-gate.js'
 /* The music workshop (sampler, roll, arrangement, export) is split from the explorer; it
    arrives the first time a music tab actually renders its dock. */
 const MusicDock = lazyComponent(() => import('../../chunks/music.js'), 'MusicDock')
+const ComfyUIDock = lazyComponent(() => import('../../chunks/comfyui.js'), 'ComfyUIDock')
 
 /* Whether a preview tab has no file-tree row: a docked mind map, an opened plan or change
    review, or a file OUTSIDE the workspace. It selects nothing and is never revealed —
@@ -339,6 +340,42 @@ export function WorkspaceExplorer({
     setSelected(undefined)
     activatePath(path)
   }, [activatePath])
+
+  /* Open the ComfyUI workshop: one synthetic tab per preview session, focused again when it
+     already exists (its workflow/asset/queue data lives on the Host, so duplicate tabs would
+     only duplicate polling). The tab follows the preview column just like the music workshop. */
+  const openComfyUIWorkshop = useCallback(() => {
+    setTabContextMenu(undefined)
+    setStripMenu(undefined)
+    const scope = previewSessionId ?? sessionId ?? `workspace:${workspace.workspaceId}`
+    const path = comfyuiTabPath(scope)
+    setTabs(current => (current.some(tab => tab.path === path) ? current : [...current, {
+      baseText: '',
+      baseRevision: null,
+      bom: false,
+      dirty: false,
+      draft: '',
+      draftKnown: false,
+      editing: false,
+      encoding: 'utf-8',
+      external: false,
+      kind: 'comfyui',
+      lineEnding: 'none',
+      name: translate('comfyui.tab'),
+      pane: focusedPaneRef.current,
+      path,
+      pinned: false,
+      revision: null,
+      savedPath: null,
+      saving: false,
+      scrollTop: 0,
+      size: null,
+      status: undefined,
+      symlink: false,
+    }]))
+    setSelected(undefined)
+    activatePath(path)
+  }, [activatePath, previewSessionId, sessionId, workspace.workspaceId])
 
   /* Chat auto-generation: open a NEW workshop tab for one claimed job. A new tab is deliberate —
      the user's existing score (saved or not) is never replaced by a background request. */
@@ -2241,6 +2278,13 @@ export function WorkspaceExplorer({
         workspace,
       }))
     }
+    if (isComfyUITab(tab)) {
+      return h('div', {
+        className: 'dsh-ws-preview-body dsh-ws-comfy-dock',
+        key: tab.path,
+        style: tab.path === panePath ? undefined : { display: 'none' },
+      }, h(ComfyUIDock, { active: tab.path === panePath }))
+    }
     if (isPermissionTab(tab)) {
       return h('div', {
         className: 'dsh-ws-preview-body dsh-ws-perm-dock',
@@ -2880,6 +2924,7 @@ export function WorkspaceExplorer({
         onMoveToOtherPane: splitOpen ? () => { setTabContextMenu(undefined); moveTabToOtherPane(tabContextMenu.path) } : undefined,
         onOpenExternally: openTabExternally,
         onOpenMusic: openMusicWorkshop,
+        onOpenComfyUI: openComfyUIWorkshop,
         onOpenPermissions: openPermissionsPage,
         onReload: () => { setTabContextMenu(undefined); reloadTab(tabContextMenu.path) },
         onSplitDown: splitOpen ? undefined : () => { setTabContextMenu(undefined); splitTab(tabContextMenu.path) },
@@ -2904,6 +2949,7 @@ export function WorkspaceExplorer({
         menuRef: stripMenuRef,
         onClosePane: splitOpen ? () => { setStripMenu(undefined); closeBottomPane() } : undefined,
         onOpenMusic: openMusicWorkshop,
+        onOpenComfyUI: openComfyUIWorkshop,
         onOpenPermissions: openPermissionsPage,
         onSplitDown: () => { setStripMenu(undefined); const path = paneActiveRef.current[stripMenu.pane]; if (path !== null) splitTab(path) },
         permissionCount: permissionPendingCount,
@@ -2914,7 +2960,3 @@ export function WorkspaceExplorer({
     ),
   )
 }
-
-
-
-

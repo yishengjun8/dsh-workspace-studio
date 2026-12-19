@@ -44,12 +44,15 @@ export function isReviewTab(tab) { return tab !== null && tab !== undefined && t
 /* Synthetic tab path of a music-workshop document: unique per open score and never a real workspace path. The id is minted client-side and stays stable for the tab's whole life (a save only changes savedPath/name). */
 export function musicTabPath(id) { return `music:${String(id)}` }
 export function isMusicTab(tab) { return tab !== null && tab !== undefined && tab.kind === 'music' }
+/* Synthetic tab path of the ComfyUI workshop page (one per preview session). */
+export function comfyuiTabPath(id) { return `comfyui:${String(id)}` }
+export function isComfyUITab(tab) { return tab !== null && tab !== undefined && tab.kind === 'comfyui' }
 /* Synthetic tab path of the console file-permission page. The scope key is the session or mind-map
    root it belongs to, so opening the same scope twice activates the existing tab. */
 export function permissionTabPath(scopeKey) { return `permissions:${String(scopeKey)}` }
 export function isPermissionTab(tab) { return tab !== null && tab !== undefined && tab.kind === 'permissions' }
 /* A tab rendering something other than a workspace file (docked mind map, opened plan, change review, music score, permission page): no file read, draft, editor state or tree selection. Plan/review tabs are dropped from every persisted snapshot; a docked map, a music score and the workspace-level permission page DO persist. */
-export function isSyntheticTab(tab) { return isMindmapTab(tab) || isPlanTab(tab) || isReviewTab(tab) || isMusicTab(tab) || isPermissionTab(tab) }
+export function isSyntheticTab(tab) { return isMindmapTab(tab) || isPlanTab(tab) || isReviewTab(tab) || isMusicTab(tab) || isComfyUITab(tab) || isPermissionTab(tab) }
 /* Whether a tab is dropped from every persisted snapshot: an external (dropped-in or
    outside-workspace) tab whose content lives only in memory, an opened plan, or a turn's
    change review. The permission page is NOT here: it is a workspace-level tab (the workspace
@@ -93,7 +96,7 @@ export function clonePreviewTab(tab) {
     outside: Boolean(tab.outside),
     /* A mind-map tab carries the map's ROOT session id and renders a placeholder for the global map host's body container instead of a file. dockedAt records the persistence family key the tab was docked on, so restore can tell a map opened in this session from one leaked in from another. A plan tab carries its dsh-resource address in the synthetic path. */
     dockedAt: typeof tab.dockedAt === 'string' && tab.dockedAt !== '' ? tab.dockedAt : null,
-    kind: tab.kind === 'mindmap' ? 'mindmap' : tab.kind === 'plan' ? 'plan' : tab.kind === 'review' ? 'review' : tab.kind === 'music' ? 'music' : tab.kind === 'permissions' ? 'permissions' : 'file',
+    kind: tab.kind === 'mindmap' ? 'mindmap' : tab.kind === 'plan' ? 'plan' : tab.kind === 'review' ? 'review' : tab.kind === 'music' ? 'music' : tab.kind === 'comfyui' ? 'comfyui' : tab.kind === 'permissions' ? 'permissions' : 'file',
     /* A music tab keeps its score in the tab so a refresh restores the work; savedPath is the
        last file it was written to, and musicRev lets the snapshot fingerprint notice edits. */
     musicDoc: tab.kind === 'music' && tab.musicDoc !== null && typeof tab.musicDoc === 'object' ? tab.musicDoc : null,
@@ -233,7 +236,7 @@ export function orderPinnedFirst(tabs) {
 /* Fixed utility slots: the mind-map tab always leads its pane strip, the permission page
    follows it, and music-workshop tabs come third, ahead of every file tab including pinned ones. */
 export function isFixedSlotTab(tab) {
-  return isMindmapTab(tab) || isPermissionTab(tab) || isMusicTab(tab)
+  return isMindmapTab(tab) || isPermissionTab(tab) || isMusicTab(tab) || isComfyUITab(tab)
 }
 export function orderFixedSlotsFirst(tabs) {
   const list = Array.isArray(tabs) ? tabs : []
@@ -241,6 +244,7 @@ export function orderFixedSlotsFirst(tabs) {
     ...list.filter(isMindmapTab),
     ...list.filter(isPermissionTab),
     ...list.filter(isMusicTab),
+    ...list.filter(isComfyUITab),
     ...orderPinnedFirst(list.filter(tab => !isFixedSlotTab(tab))),
   ]
 }
@@ -314,6 +318,7 @@ export function normalizePreviewSession(value, familyKey) {
           /* A music tab's synthetic path is the only address it has: anything else would be a
              file read with a fabricated path, so a malformed one is dropped on restore. */
           if (tab.kind === 'music' && (typeof tab.path !== 'string' || !tab.path.startsWith('music:'))) return false
+          if (tab.kind === 'comfyui' && (typeof tab.path !== 'string' || !tab.path.startsWith('comfyui:'))) return false
           /* A permission tab's synthetic path is its only address; a malformed one would mount the
              page without a scope. Its path is rewritten to the current family when selected. */
           if (tab.kind === 'permissions' && (typeof tab.path !== 'string' || !tab.path.startsWith('permissions:'))) return false
@@ -523,7 +528,7 @@ export function previewSnapshotFingerprint(value) {
     index,
     pane?.activePath ?? '',
     (Array.isArray(pane?.tabs) ? pane.tabs : []).map(tab =>
-      [tab.path, tab.kind === 'mindmap' ? 'm' : tab.kind === 'music' ? 'u' : 'f', tab.kind === 'mindmap' ? (tab.sessionId ?? '') : '', tab.kind === 'mindmap' ? (tab.dockedAt ?? '') : '', tab.name, tab.dirty ? 1 : 0, tab.pinned ? 1 : 0, tab.encoding ?? '', tab.editing ? 1 : 0, tab.lineEnding ?? '', tab.bom ? 1 : 0, tab.baseRevision ?? '', tab.fontPercent ?? '', tab.kind === 'music' ? (tab.savedPath ?? '') : '', tab.kind === 'music' ? (tab.musicRev ?? 0) : '']),
+      [tab.path, tab.kind === 'mindmap' ? 'm' : tab.kind === 'music' ? 'u' : tab.kind === 'comfyui' ? 'c' : 'f', tab.kind === 'mindmap' ? (tab.sessionId ?? '') : '', tab.kind === 'mindmap' ? (tab.dockedAt ?? '') : '', tab.name, tab.dirty ? 1 : 0, tab.pinned ? 1 : 0, tab.encoding ?? '', tab.editing ? 1 : 0, tab.lineEnding ?? '', tab.bom ? 1 : 0, tab.baseRevision ?? '', tab.fontPercent ?? '', tab.kind === 'music' ? (tab.savedPath ?? '') : '', tab.kind === 'music' ? (tab.musicRev ?? 0) : '']),
   ]))
   const expandedPart = JSON.stringify(Array.isArray(value?.expanded) ? [...value.expanded].sort() : [])
   const prefsPart = JSON.stringify(normalizeMusicPrefs(value?.musicPrefs))

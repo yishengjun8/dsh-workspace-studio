@@ -2,6 +2,7 @@ import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, 
 import { createPortal } from 'react-dom'
 import { Card, ColorCell, ColorRow, PresetCell, Row, Section, SliderRow, Sub, SwitchRow, TextRow } from './settings-rows.js'
 import { InterpreterCard } from './settings-interpreters.js'
+import { ComfyUISettingsCard } from './comfyui/settings-card.js'
 import { AUTO_SYNC_MODE_AUTO, AUTO_SYNC_MODE_WATCH_ONLY, CONFLICT_FONT_SIZE_DEFAULT, CONFLICT_FONT_SIZE_MAX, CONFLICT_FONT_SIZE_MIN, DIFF_RULER_WIDTH_DEFAULT, DIFF_RULER_WIDTH_MAX, DIFF_RULER_WIDTH_MIN, EDIT_LINES_DEFAULT, EDIT_LINES_MAX, EDIT_LINES_MIN, EDIT_LINES_STEP, FONT_SCALE_DEFAULT, FONT_SCALE_MAX, FONT_SCALE_MIN, FONT_SCALE_STEP, MINDMAP_END_COLOR_DEFAULT, MINDMAP_HEAD_COLOR_DEFAULT, MINDMAP_HOVER_COLOR_FALLBACK, MINDMAP_HOVER_THEME_VAR, MINDMAP_MOUNT_BULGE_DEFAULT_X, MINDMAP_MOUNT_BULGE_MAX_X, MINDMAP_MOUNT_BULGE_MIN_X, MINDMAP_SELECTED_COLOR_FALLBACK, MINDMAP_SELECTED_THEME_VAR, MINDMAP_SPIN_SPEED_DEFAULT_X, MINDMAP_SPIN_SPEED_MAX_X, MINDMAP_SPIN_SPEED_MIN_X, MINDMAP_SUMMARY_DEFAULT_LENGTH, MINDMAP_SUMMARY_LENGTH_STEP, MINDMAP_SUMMARY_MAX_LENGTH, MINDMAP_SUMMARY_MIN_LENGTH, MINDMAP_SUMMARY_SESSION_DEFAULT_LENGTH, MINDMAP_SUMMARY_SESSION_LENGTH_STEP, MINDMAP_SUMMARY_SESSION_MAX_LENGTH, MINDMAP_SUMMARY_SESSION_MIN_LENGTH, mindmapEffectiveColor, MUSIC_ARRANGE_BAR_WIDTH_DEFAULT, MUSIC_ARRANGE_BAR_WIDTH_MAX, MUSIC_ARRANGE_BAR_WIDTH_MIN, MUSIC_ARRANGE_BAR_WIDTH_STEP, MUSIC_ROLL_GRID_WIDTH_DEFAULT, MUSIC_ROLL_GRID_WIDTH_MAX, MUSIC_ROLL_GRID_WIDTH_MIN, MUSIC_ROLL_GRID_WIDTH_STEP, MUSIC_ROLL_ROW_HEIGHT_DEFAULT, MUSIC_ROLL_ROW_HEIGHT_MAX, MUSIC_ROLL_ROW_HEIGHT_MIN, MUSIC_ROLL_ROW_HEIGHT_STEP, MUSIC_SAVE_DIR_MAX_LENGTH, PREVIEW_RIGHT_DEFAULT, ROW_HEIGHT_DEFAULT, ROW_HEIGHT_MAX, ROW_HEIGHT_MIN, SEARCH_MATCH_EXPAND_DEFAULT, THINK_LINES_DEFAULT, THINK_LINES_MAX, THINK_LINES_MIN, THINK_LINES_STEP, WATCH_FILES_DEFAULT } from '../constants.js'
 import { translate } from '../locale/index.js'
 import { IconSearch } from '../icons.js'
@@ -35,6 +36,7 @@ const CARDS = Object.freeze([
   { id: 'dialog', chip: 'settings.chip.dialog' },
   { id: 'interp', chip: 'settings.chip.interp' },
   { id: 'music', chip: 'settings.chip.music' },
+  { id: 'comfyui', chip: 'settings.chip.comfyui' },
 ])
 const CARD_IDS = Object.freeze(CARDS.map(card => card.id))
 /* Version of the running bundle, inlined by tsdown's define — the LAST fallback for 「当前版本」:
@@ -1032,5 +1034,6 @@ export function ExplorerSettingsSection({ settingsStore }) {
       setInterpreterExt,
     }),
     h(MusicCard, { settings, settingsStore }),
+    h(ComfyUISettingsCard),
     h('div', { className: 'dsh-ws-settings-empty', hidden: query.trim() === '' || matches !== 0 }, translate('settings.search.empty')))
 }

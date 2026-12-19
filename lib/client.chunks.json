@@ -1,11 +1,16 @@
 {
   "entry": "client.js",
   "chunks": [
+    "client.api.js",
+    "client.comfyui-card.js",
+    "client.comfyui.js",
+    "client.constants.js",
     "client.controllers.js",
     "client.dialogs.js",
     "client.editor.js",
     "client.explorer.js",
     "client.format.js",
+    "client.i18n.js",
     "client.interpreter-dialog.js",
     "client.menu-dismiss.js",
     "client.merge.js",
@@ -15,6 +20,7 @@
     "client.music.js",
     "client.permission-store.js",
     "client.settings.js",
-    "client.studio.js"
+    "client.studio.js",
+    "client.styles.js"
   ]
 }

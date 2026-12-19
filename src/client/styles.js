@@ -2388,6 +2388,7 @@ body[data-ds-dark-theme] .dsh-ws-music-select{color-scheme:dark}
 .dsh-ws-preview-tab[data-fixed-slot]{--dsh-ws-fixed-accent:var(--dsw-alias-state-business-primary);--dsh-ws-fixed-ink:var(--dsw-alias-state-business-primary);--dsh-ws-fixed-on:var(--dsw-alias-label-primary-foreground);align-self:center;height:23px;max-width:220px;margin:0 3px 0 0;padding:0 3px;gap:5px;border:1px solid color-mix(in srgb,var(--dsh-ws-fixed-accent) 26%,transparent);border-radius:7px;background:color-mix(in srgb,var(--dsh-ws-fixed-accent) 7%,transparent);color:var(--dsw-alias-label-secondary);cursor:default;box-shadow:none;user-select:none}
 .dsh-ws-preview-tab[data-fixed-slot="permissions"]{--dsh-ws-fixed-accent:var(--dsw-alias-state-warn-primary);--dsh-ws-fixed-ink:var(--dsw-alias-state-warn-label)}
 .dsh-ws-preview-tab[data-fixed-slot="music"]{--dsh-ws-fixed-accent:var(--dsw-alias-state-done-primary);--dsh-ws-fixed-ink:var(--dsw-alias-state-done-primary)}
+.dsh-ws-preview-tab[data-fixed-slot="comfyui"]{--dsh-ws-fixed-accent:var(--dsw-alias-state-business-primary);--dsh-ws-fixed-ink:var(--dsw-alias-state-business-primary)}
 .dsh-ws-preview-tab[data-fixed-slot]:first-child{margin-left:4px}
 .dsh-ws-preview-tab[data-fixed-slot]:hover{border-color:color-mix(in srgb,var(--dsh-ws-fixed-accent) 40%,transparent);background:color-mix(in srgb,var(--dsh-ws-fixed-accent) 12%,transparent);color:var(--dsw-alias-label-primary)}
 .dsh-ws-preview-tab[data-fixed-slot][data-active]{border-color:color-mix(in srgb,var(--dsh-ws-fixed-accent) 58%,transparent);background:color-mix(in srgb,var(--dsh-ws-fixed-accent) 16%,transparent);color:var(--dsh-ws-fixed-ink)}
@@ -2402,6 +2403,13 @@ body[data-ds-dark-theme] .dsh-ws-music-select{color-scheme:dark}
 .dsh-ws-panes[data-split] .dsh-ws-pane:not([data-focused]) .dsh-ws-preview-tab[data-fixed-slot][data-active]{border-color:color-mix(in srgb,var(--dsh-ws-fixed-accent) 26%,transparent);background:color-mix(in srgb,var(--dsh-ws-fixed-accent) 7%,transparent);color:var(--dsw-alias-label-secondary)}
 .dsh-ws-panes[data-split] .dsh-ws-pane:not([data-focused]) .dsh-ws-preview-tab[data-fixed-slot][data-active] .dsh-ws-preview-tab-mindmap,.dsh-ws-panes[data-split] .dsh-ws-pane:not([data-focused]) .dsh-ws-preview-tab[data-fixed-slot][data-active] .dsh-ws-preview-tab-permissions,.dsh-ws-panes[data-split] .dsh-ws-pane:not([data-focused]) .dsh-ws-preview-tab[data-fixed-slot][data-active] .dsh-ws-preview-tab-music{background:color-mix(in srgb,var(--dsh-ws-fixed-accent) 14%,transparent);color:var(--dsh-ws-fixed-ink)}
 .dsh-ws-panes[data-split] .dsh-ws-pane:not([data-focused]) .dsh-ws-preview-tab[data-fixed-slot][data-active] .dsh-ws-preview-tab-close{color:inherit}
+.dsh-ws-preview-tab-comfyui{flex:none;display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;color:var(--dsw-alias-state-business-primary)}
+.dsh-ws-preview-tab-comfyui svg{width:12px;height:12px}
+.dsh-ws-preview-tab[data-fixed-slot] .dsh-ws-preview-tab-comfyui{width:17px;height:17px;border-radius:5px;background:color-mix(in srgb,var(--dsh-ws-fixed-accent) 14%,transparent);color:var(--dsh-ws-fixed-ink)}
+.dsh-ws-preview-tab[data-fixed-slot] .dsh-ws-preview-tab-comfyui svg{width:12px;height:12px}
+.dsh-ws-preview-tab[data-fixed-slot][data-active] .dsh-ws-preview-tab-comfyui{background:var(--dsh-ws-fixed-accent);color:var(--dsh-ws-fixed-on)}
+.dsh-ws-panes[data-split] .dsh-ws-pane:not([data-focused]) .dsh-ws-preview-tab[data-fixed-slot][data-active] .dsh-ws-preview-tab-comfyui{background:color-mix(in srgb,var(--dsh-ws-fixed-accent) 14%,transparent);color:var(--dsh-ws-fixed-ink)}
+.dsh-ws-comfy-dock{display:flex;flex-direction:column;min-width:0;min-height:0}
 /* On-demand feature chunks keep their loading and failure state inside the pane they occupy. */
 .dsh-ws-lazy-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;flex:1;min-width:0;min-height:120px;padding:16px;color:var(--dsw-alias-label-secondary);font-size:12px;text-align:center}
 .dsh-ws-lazy-spinner{width:18px;height:18px;border:2px solid color-mix(in srgb,currentColor 20%,transparent);border-top-color:currentColor;border-radius:50%;animation:dsh-ws-lazy-spin .8s linear infinite}
@@ -2411,7 +2419,6 @@ body[data-ds-dark-theme] .dsh-ws-music-select{color-scheme:dark}
 .dsh-ws-lazy-retry{padding:3px 10px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-radius:6px;background:transparent;color:inherit;font:inherit;cursor:pointer}
 .dsh-ws-lazy-retry:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
 `
-
 
 
 

@@ -16,6 +16,13 @@ import { ackMusicCollabPatch, dropMusicCollab, readMusicCollabPatch, upsertMusic
 import { ackMusicJob, createMusicJob, readMusicJob, resetMusicJobs } from './music-jobs.js'
 import { MUSIC_REWRITE_BARS_MAX, MUSIC_REWRITE_NOTES_MAX } from '../shared/music-edit.js'
 import { installMusicComposeGuidance, installMusicTools } from './music-tools.js'
+import { createComfyUIService } from './comfyui/service.js'
+import { createComfyRouteHub } from './comfyui/hub.js'
+import { handleComfyExtraRoute } from './comfyui/api-extra.js'
+import { handleComfyCapabilityRequest } from './comfyui/capability.js'
+import { COMFY_MEDIA_PREFIX } from './comfyui/media.js'
+import { registerComfyUITools } from './comfyui/tools.js'
+import { COMFYUI_SKILL } from './comfyui/skill.js'
 import { createCommandPermissions } from './command-permissions.js'
 import { createEntry, fsOperation, renameEntry, saveFile } from './write.js'
 import { deleteDraftFile, draftTreeOperation, parseDraftGenerationQuery, readDraftFile, saveDraftFile, validateDraftOwner, validateDraftPayload } from './drafts.js'
@@ -94,6 +101,24 @@ export const Config = z.object({
   /* Upper bound for ONE preview-site read (site.js): a subresource of a previewed page is often a
      screenshot or a clip, i.e. far larger than a text preview, so it gets its own bound. */
   maxSiteBytes: z.natural().min(1024).max(256 * 1024 * 1024).default(32 * 1024 * 1024),
+  /* ComfyUI integration. Placement defaults live here; the settings page persists user overrides
+     beside the library so one save applies to Web and Desktop alike. dataDir / maxAssets are
+     deployment-level because they shape the store at startup. */
+  comfyui: z.object({
+    baseUrl: z.string().default('http://127.0.0.1:8188'),
+    apiKeyEnv: z.string().default('COMFYUI_API_KEY'),
+    connectTimeoutMs: z.natural().min(1000).max(60000).default(10000),
+    timeoutMs: z.natural().min(5000).max(3600000).default(900000),
+    pollIntervalMs: z.natural().min(200).max(10000).default(1000),
+    maxMediaItems: z.natural().min(1).max(50).default(12),
+    maxMediaBytes: z.natural().min(64 * 1024).max(512 * 1024 * 1024).default(64 * 1024 * 1024),
+    dataDir: z.string().default(''),
+    maxAssets: z.natural().min(1).max(10000).default(200),
+    skillsDir: z.string().default(''),
+    mediaHost: z.string().default(''),
+    outputDir: z.string().default(''),
+    comfyuiDirs: z.array(z.string()).default([]),
+  }).default({}),
 })
 
 const API_PREFIX = '/workspace-studio/api'
@@ -181,6 +206,41 @@ const ROUTES = Object.freeze({
      the waiting tool call. Also session-keyed, never workspace-keyed. */
   [`${API_PREFIX}/music/jobs`]: { methods: 'GET, POST' },
   [`${API_PREFIX}/music/jobs/ack`]: { methods: 'POST' },
+  /* ComfyUI workshop: the old plugin's resource/action routes mapped under this plugin's prefix.
+     Every write is authenticated by the registered API route; the two capability-URL minting
+     routes below stay inside the same fence. */
+  [`${API_PREFIX}/comfyui/config`]: { methods: 'GET, POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/test`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/workflows`]: { methods: 'GET, POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/workflows/recognize`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/workflows/input-options`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/workflows/refresh-params`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/workflows/run`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/workflows/delete`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/workflows/skill`]: { methods: 'GET, POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/workflows/skill/import`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/workflows/skill/reveal`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/workflows/skill/raw`]: { methods: 'GET, HEAD', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/workflows/import/analyze`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/workflows/import/apply`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/workflows/export-link`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/comfy-workflows`]: { methods: 'GET', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/comfy-workflows/analyze`]: { methods: 'GET', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/comfy-workflows/extract`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/loadarea`]: { methods: 'GET', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/current-image`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/upload`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/media-size`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/media-lookup`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/media-hash`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/media-url`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/assets`]: { methods: 'GET', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/assets/delete`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/assets/ingest`]: { methods: 'POST', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/queue`]: { methods: 'GET', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/jobs`]: { methods: 'GET', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/jobs/media`]: { methods: 'GET', group: 'comfyui' },
+  [`${API_PREFIX}/comfyui/jobs/actions`]: { methods: 'POST', group: 'comfyui' },
 })
 /* The runner's request body bound: the argument text is capped at 4 KiB by run.js, so the JSON
    envelope only needs a little headroom over the shared mutation cap. */
@@ -192,6 +252,14 @@ const MUSIC_COLLAB_BODY_MAX_BYTES = 1536 * 1024
 /* A generation job carries only the compose brief, never a score or file bytes. */
 const MUSIC_JOB_BODY_MAX_BYTES = 64 * 1024
 const MUSIC_SAMPLE_ROOT = new URL('../assets/vcsl/', import.meta.url)
+/* Short system-prompt routing hint for the ComfyUI tools. The detailed guide remains the
+   companion skill + per-workflow skill packs; this only makes sure the agent starts at the
+   library (comfyui_workflow list) instead of hand-writing a graph. */
+const COMFYUI_GUIDANCE_SECTION = [
+  'ComfyUI workshop: when the user asks to generate or process images/video/audio with ComfyUI, start with `comfyui_workflow` action `list`, then run a matching saved workflow.',
+  'Use `comfyui_object_info` + `comfyui_run` only for hand-written workflows; use `comfyui_skill` for per-workflow skill packs and read a required skill before running its workflow.',
+  'Video and audio runs must use async mode; the generated files appear in chat media links and in the ComfyUI workshop tab.',
+].join(' ')
 /* 50 collections x 40-char names x up to 2000 workspace ids: the honest bound is a few hundred KiB,
    and the envelope never carries file content. */
 const COLLECTIONS_BODY_MAX_BYTES = 512 * 1024
@@ -332,6 +400,17 @@ async function handlePermissionsRoute(permissions, config, url, req, res) {
   throw new HttpError(404, 'endpoint-not-found', '接口不存在')
 }
 
+/** Dispatch a ComfyUI API request: two integration-only routes first, then the ported hub. */
+async function handleComfyRoute(ctx, config, comfy, req, res, url) {
+  if (url.pathname === `${API_PREFIX}/comfyui/media-url`
+    || url.pathname === `${API_PREFIX}/comfyui/workflows/export-link`) {
+    if (await handleComfyExtraRoute(ctx, config, comfy.runtime, req, res, url, API_PREFIX)) return
+    throw new HttpError(404, 'endpoint-not-found', '接口不存在')
+  }
+  if (await comfy.hub.handle(req, res, url, API_PREFIX)) return
+  throw new HttpError(404, 'endpoint-not-found', '接口不存在')
+}
+
 /* Shared GET-load refresh: reconcile + adopt under the caller's lock, write back when changed, invalidate the sync cache, and serve the last good disk doc when the refresh degraded (a partial in-memory mutation must never be served or written). */
 async function refreshMindmapDocLoad(ctx, persistence, doc) {
   /* An OPEN must start from a FRESH session index: the row revisions behind the
@@ -385,11 +464,17 @@ async function handleSiteOnly(ctx, config, req, res, url) {
     sendError(req, res, failure.status, failure.code, failure.message, undefined, failure.data)
   }
 }
-async function handleRequest(ctx, config, writeQueues, req, res, permissions) {
+async function handleRequest(ctx, config, writeQueues, req, res, permissions, comfy) {
   const url = new URL(req.url ?? '/', 'http://x')
   if (!isTrustedRequest(req, trustedHostsOf(ctx))) {
     sendError(req, res, 403, 'request-not-trusted', '请求来源未获授权')
     return
+  }
+  /* Keep the last trusted browser origin for ComfyUI's media capability URLs. The old plugin
+     injected a /ping into index.html; recording every authenticated API request gives the same
+     real browser origin (including a LAN/reverse-proxy host) without touching the HTML. */
+  if (comfy !== undefined) {
+    try { comfy.runtime.hostHint.record(req) } catch { /* best-effort hint */ }
   }
   try {
     const route = ROUTES[url.pathname]
@@ -399,6 +484,10 @@ async function handleRequest(ctx, config, writeQueues, req, res, permissions) {
     }
     if (!route.methods.split(', ').includes(req.method ?? '')) {
       sendError(req, res, 405, 'method-not-allowed', `该接口只允许 ${route.methods} 请求`, { allow: route.methods })
+      return
+    }
+    if (route.group === 'comfyui') {
+      await handleComfyRoute(ctx, config, comfy, req, res, url)
       return
     }
     if (route.group === 'permissions') {
@@ -983,8 +1072,14 @@ async function handleRequest(ctx, config, writeQueues, req, res, permissions) {
   }
 }
 /** Register the workspace-confined browser API. */
-export function apply(ctx, config) {
+export async function apply(ctx, config) {
   const writeQueues = new Map()
+  /* Initialize ComfyUI before registering the tools/route closures that capture this runtime. A
+     migration/store failure is a plugin load failure rather than a silently half-missing feature. */
+  const comfyService = await createComfyUIService(ctx, config.comfyui)
+  await comfyService.init()
+  const comfy = { ...comfyService, hub: createComfyRouteHub(ctx, comfyService.runtime) }
+  ctx.effect(() => () => comfyService.dispose(), 'workspace-studio: ComfyUI service teardown')
   const permissions = createCommandPermissions(ctx, config, writeQueues)
   void permissions.ensureLoaded()
   ctx.effect(
@@ -1002,12 +1097,34 @@ export function apply(ctx, config) {
     }),
     'workspace-studio: preview site request',
   )
+  /* Signed ComfyUI media/download capability URLs. Like the preview site, subresource requests
+     (an <img>/<video> from the shell, or from the Desktop page origin) cannot carry the Host API's
+     credentials; the token bound to one media ref/export is the access control. The route is
+     handled before WebServer's authenticated admission, exactly like the preview site. */
+  ctx.effect(
+    () => ctx.on('webserver/request', async (req, res, next) => {
+      const url = new URL(req.url ?? '/', 'http://x')
+      if (!url.pathname.startsWith(`${COMFY_MEDIA_PREFIX}/`)) return next()
+      try {
+        const handled = await handleComfyCapabilityRequest(comfy.runtime, req, res, url)
+        if (!handled) sendError(req, res, 404, 'endpoint-not-found', '接口不存在')
+      } catch (error) {
+        if (!res.headersSent) {
+          const failure = normalizeFailure(error)
+          sendError(req, res, failure.status, failure.code, failure.message)
+        } else {
+          try { res.end() } catch { /* already closed */ }
+        }
+      }
+    }),
+    'workspace-studio: ComfyUI signed media',
+  )
   ctx.effect(
     () => ctx.webServer.register({
       kind: 'prefix',
       path: API_PREFIX,
       auth: 'required',
-      handler: (req, res) => handleRequest(ctx, config, writeQueues, req, res, permissions),
+      handler: (req, res) => handleRequest(ctx, config, writeQueues, req, res, permissions, comfy),
     }),
     'workspace-studio: workspace API',
   )
@@ -1019,7 +1136,7 @@ export function apply(ctx, config) {
       kind: 'exact',
       path: `${API_PREFIX}/raw`,
       auth: 'anonymous',
-      handler: (req, res) => handleRequest(ctx, config, writeQueues, req, res, permissions),
+      handler: (req, res) => handleRequest(ctx, config, writeQueues, req, res, permissions, comfy),
     }),
     'workspace-studio: raw browser view',
   )
@@ -1055,6 +1172,16 @@ export function apply(ctx, config) {
       writeQueues,
     })
     toolsCtx.effect(() => dispose, 'workspace-studio: music collaboration tools')
+    /* ComfyUI tools ride the same tools service. Their runtime owns the store/client/queue
+       state; the disposers are collected on the same fiber so an unload leaves no registrations. */
+    toolsCtx.effect(() => {
+      const disposers = registerComfyUITools(toolsCtx, comfy.runtime)
+      return () => {
+        for (const disposeComfy of disposers) {
+          try { disposeComfy() } catch { /* already disposed */ }
+        }
+      }
+    }, 'workspace-studio: ComfyUI tools')
     /* Console file-permission gate: registered next to the tools service it observes. The listener is
        a `tools/pre-execute` waterfall participant, so it must call next() when it allows. */
     const disposeGate = permissions.install(toolsCtx)
@@ -1067,5 +1194,27 @@ export function apply(ctx, config) {
     const dispose = installMusicComposeGuidance(promptCtx)
     promptCtx.effect(() => dispose, 'workspace-studio: music compose guidance')
   })
+  /* The ComfyUI tools have their own short routing hint so "画一张图" reaches comfyui_workflow
+     list before any hand-written graph attempt. */
+  ctx.inject(['tools', 'systemPrompt'], promptCtx => {
+    const dispose = promptCtx.systemPrompt.section({
+      name: 'tool:comfyui-workflow',
+      order: promptCtx.systemPrompt.getSectionOrder('TOOL_SCHEDULE') + 2,
+      text: COMFYUI_GUIDANCE_SECTION,
+    })
+    promptCtx.effect(() => dispose, 'workspace-studio: ComfyUI guidance')
+  })
+  /* Optional companion skill: the old plugin shipped the workflow-management guide as a
+     runtime skill. Hosts without a skills service still get the detailed tool descriptions. */
+  ctx.effect(() => {
+    try {
+      const skills = ctx.get('skills')
+      if (skills === undefined || typeof skills.register !== 'function') return () => {}
+      return skills.register({ ...COMFYUI_SKILL, content: COMFYUI_SKILL.content })
+    } catch (error) {
+      try { ctx.logger.warn(`[workspace-studio] ComfyUI skill registration skipped: ${String(error)}`) } catch { /* no logger */ }
+      return () => {}
+    }
+  }, 'workspace-studio: ComfyUI companion skill')
   ctx.effect(() => () => resetMusicJobs(), 'workspace-studio: music job bridge teardown')
 }

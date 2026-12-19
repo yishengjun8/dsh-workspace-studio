@@ -1,9 +1,10 @@
 import { createElement as h } from 'react'
 import { translate } from '../../locale/index.js'
 import { DISK_STATE_CLEAN, DISK_STATE_CONFLICT, DISK_STATE_GONE, DISK_STATE_STALE } from '../../constants.js'
-import { isFixedSlotTab, isMindmapTab, isMusicTab, isPermissionTab, isPlanTab, isReviewTab, isSyntheticTab, isTemporaryTab } from '../../preview-tabs.js'
+import { isComfyUITab, isFixedSlotTab, isMindmapTab, isMusicTab, isPermissionTab, isPlanTab, isReviewTab, isSyntheticTab, isTemporaryTab } from '../../preview-tabs.js'
 import { getRunEntry, useRunVersion } from '../../run-store.js'
 import { IconCloseWin10, IconPinVscode } from '../../icons.js'
+import { ComfyUIIcon } from '../comfyui/icons.js'
 
 /* Visible labels of the sticky capsules are short names; the real map title / page name / score
    title stays in tab.name for tooltips, aria labels, persistence and page headers. */
@@ -11,6 +12,7 @@ const FIXED_SLOT_LABEL_KEYS = {
   mindmap: 'tab.fixed.mindmap',
   permissions: 'tab.fixed.permissions',
   music: 'tab.fixed.music',
+  comfyui: 'tab.fixed.comfyui',
 }
 
 /* One 12px slot between the name and the close button carries every runtime tab state: a filled dot for
@@ -147,6 +149,9 @@ export function PreviewTabs({ tabs, activePath, bottom, draggingPath, dropIndex,
             h('path', { d: 'M8 1.8 13 3.8v3.6c0 3-2 5.2-5 6.6-3-1.4-5-3.6-5-6.6V3.8Z', fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, strokeLinejoin: 'round' }),
             h('path', { d: 'm5.8 8 1.5 1.5 3-3.2', fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' })))
         : null,
+      isComfyUITab(tab)
+        ? h('span', { 'aria-hidden': true, className: 'dsh-ws-preview-tab-comfyui' }, h(ComfyUIIcon))
+        : null,
       h('button', {
         className: 'dsh-ws-preview-tab-button',
         onClick: event => { event.stopPropagation(); onChoose(tab) },
@@ -221,13 +226,13 @@ export function PreviewTabs({ tabs, activePath, bottom, draggingPath, dropIndex,
   }, nodes,
   h('span', { 'aria-hidden': true, className: 'dsh-ws-preview-tabs-fill' }),
   h('button', {
-    'aria-label': translate('tab.music.open'),
+    'aria-label': translate('tab.workshop.open'),
     className: 'dsh-ws-preview-tab-add',
     onClick: event => {
       const rect = event.currentTarget.getBoundingClientRect()
       onBlankContextMenu?.(Math.round(rect.left), Math.round(rect.bottom + 4))
     },
-    title: translate('tab.music.open.title'),
+    title: translate('tab.workshop.open.title'),
     type: 'button',
   }, '＋'),
   bottom === true && onClosePane !== undefined
