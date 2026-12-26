@@ -1,7 +1,7 @@
 /**
  * The ComfyUI companion skill (ported from dsh-comfyui): canvas analysis and graph→API extraction
- * rules for the model, registered through `ctx.skills.register` (runtime
- * skill, rank 250 — user/project skills can override it).
+ * rules for the model. It is registered only inside an explicitly enabled session's scope, never
+ * globally at plugin startup; the catalog shows its summary and the body loads on demand.
  */
 export const COMFYUI_SKILL = {
     name: 'dsh-comfyui-workflows',

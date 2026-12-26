@@ -7,8 +7,9 @@
  *   - the CHOICE is the user's, so it is mirrored into localStorage under a format-versioned key
  *     and re-applied from the mount gate — a reload must not silently switch a pill back on.
  *
- * Only the OFF sessions are stored ("on" is the default), one id list per pill kind. The stored
- * lists are capped by CONTEXT_SWITCH_SESSION_MAX with writes appending, so the cap drops the
+ * Editor context defaults ON and stores its OFF sessions. Music context defaults OFF and stores
+ * its explicit ON sessions, because opening a workshop must not silently attach its score to the
+ * next prompt. The stored lists are capped by CONTEXT_SWITCH_SESSION_MAX with writes appending, so the cap drops the
  * oldest toggles; a stale id is bounded rather than removed because pruning it would need the
  * live session set, which the mount gate does not have.
  *
@@ -31,10 +32,11 @@ const SESSION_ID_MAX_LENGTH = 256
 const SWITCH_STORE_LOCK = 'dsh-workspace-studio:context-switches'
 
 /* Module-level state belongs to this module alone (client-split-plan): every other module reads
-   and writes it through the exported functions. The sets hold sessions whose pill is OFF. */
-const offSessions = { editor: new Set(), music: new Set() }
+   and writes it through the exported functions. For editor the set holds OFF sessions; for music
+   it holds explicit ON sessions. */
+const switchedSessions = { editor: new Set(), music: new Set() }
 
-const kindSet = kind => (KINDS.includes(kind) ? offSessions[kind] : null)
+const kindSet = kind => (KINDS.includes(kind) ? switchedSessions[kind] : null)
 
 function isUsableSessionId(value) {
   return typeof value === 'string' && value !== '' && value.length <= SESSION_ID_MAX_LENGTH
@@ -56,13 +58,15 @@ export function normalizeContextSwitches(value) {
 /** Rebuild the in-memory sets from the canonical value `readPersistedState()` handed over. */
 export function hydrateContextSwitches(stored) {
   const canonical = normalizeContextSwitches(stored) ?? { editor: [], music: [] }
-  for (const kind of KINDS) offSessions[kind] = new Set(canonical[kind])
+  for (const kind of KINDS) switchedSessions[kind] = new Set(canonical[kind])
 }
 
 /** Whether this session's pill of `kind` is switched off (false for an unknown kind). */
 export function isContextSwitchOff(kind, sessionId) {
   const set = kindSet(kind)
-  return set !== null && set.has(String(sessionId))
+  if (set === null) return false
+  const switched = set.has(String(sessionId))
+  return kind === 'music' ? !switched : switched
 }
 
 /** Switch one session's pill and mirror the choice to storage (a no-op when nothing changed). */
@@ -71,8 +75,9 @@ export function setContextSwitchOff(kind, sessionId, off) {
   const id = String(sessionId)
   if (set === null || id === '') return
   const next = off === true
-  if (set.has(id) === next) return
-  if (next) set.add(id)
+  const switched = kind === 'music' ? !next : next
+  if (set.has(id) === switched) return
+  if (switched) set.add(id)
   else set.delete(id)
   mergeStoredSwitch(kind, id, next)
 }
@@ -114,7 +119,8 @@ function writeStoredSwitch(kind, sessionId, off) {
   try {
     const current = readStoredSwitches() ?? { editor: [], music: [] }
     const ids = new Set(current[kind])
-    if (off) ids.add(sessionId)
+    const storeMembership = kind === 'music' ? !off : off
+    if (storeMembership) ids.add(sessionId)
     else ids.delete(sessionId)
     const merged = normalizeContextSwitches({ ...current, [kind]: [...ids] })
     if (merged === null) return

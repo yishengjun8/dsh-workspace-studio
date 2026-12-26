@@ -27,7 +27,7 @@ export const PREVIEW_SPLIT_RATIO_DEFAULT = 0.5, PREVIEW_SPLIT_RATIO_MIN = 0.18, 
 export const PREVIEW_PANE_MIN_HEIGHT = 150
 /* The input dock's two context pills (editor file context / music workshop): only the per-session
    "switched off" choice is persisted — the envelope describes a live page and never is. */
-export const CONTEXT_SWITCH_STORE_KEY = 'dsh.workspace.studio.context-switches.v1'
+export const CONTEXT_SWITCH_STORE_KEY = 'dsh.workspace.studio.context-switches.v2'
 /* Per-kind bound on the stored off list; writes append, so trimming drops the oldest toggles. */
 export const CONTEXT_SWITCH_SESSION_MAX = 256
 /* Quick-calculator unit prices in the token-stats panel (shared defaults, per-model overrides and the currency symbol); tiny, local-only and never sent anywhere. */

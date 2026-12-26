@@ -1,14 +1,14 @@
-import { MINDMAP_HIDER_THROTTLE_MS } from '../constants.js'
+import { MINDMAP_HIDER_THROTTLE_MS, WORKSPACE_VIEW_STORE_KEY } from '../constants.js'
 import { createStyleSheet } from '../style-sheet.js'
 import { currentSessionOf } from '../controllers.js'
 import { isMindmapFamilySession } from './panel.js'
 import { mindmapRegistry } from './registry.js'
+import { mindmapSidebarVisibility, sidebarSessionId } from './sidebar-visibility.js'
 
 /* Hides mind-map family sessions (root + every fork descendant) from the
-   sidebar list; each mind map is shown by its self-drawn entry instead. A title
-   hides a row only when every session with it is hidden; rows are rescanned on
-   DOM mutations / index changes, and the current blank session is matched
-   structurally (selected row without a time cell) only inside a mind-map family.
+   sidebar list; each mind map is shown by its self-drawn entry instead. Session
+   ids drive the stylesheet, row classes and overflow counts. Only rows without
+   ids use the conservative title / selected blank fallback.
 
    Scan cost is bounded: records are filtered to row/overflow mutations before a
    scan, an unchanged signature skips every DOM write, and the body guard
@@ -27,7 +27,7 @@ import { mindmapRegistry } from './registry.js'
    above". The decision is therefore ALSO published as selectors (same idiom as
    the collections filter): a row the census knows carries `display:none` from
    the moment React inserts it, so it never enters that measurement. The class
-   pass stays as belt-and-braces — it is also what the overflow COUNT pass reads.
+   pass stays as belt-and-braces for unkeyed rows and the stylesheet size cap.
    The count is patched from the Harness's own `sessions.expand` number, minus
    only the hidden rows it still counts (hidden, not rendered): the Harness
    computes that number from its archived filter and session watermark, so
@@ -47,7 +47,7 @@ import { mindmapRegistry } from './registry.js'
    Harness switches to its collapse label, or the count is exhausted.
 
    The archived filter itself is read from ui-workspace's persisted view state
-   (`dsh.workspace.view.v<n>`) with a rendered-rows fallback, never from a
+   (the current workspace view key) with a rendered-rows fallback, never from a
    Workspace snapshot field: the snapshot never carried one. */
 
 /* The published-sheet id; one sheet per install, removed on dispose. */
@@ -89,19 +89,14 @@ function hiddenRowsCss(hiddenIds, buttonKeys) {
 
 /* The archived-row filter is ui-workspace's private view-store choice: the
    Workspace snapshot never exposed it, so the count logic reads it where the
-   feature itself persists it (`dsh.workspace.view.v<n>`) and falls back to what
+   feature itself persists it (not a previous version's key) and falls back to what
    is on screen when that storage is absent or unreadable. `show`/`only` both
    render archived rows; `default` hides them. */
 function archivedFilterOf(renderedIds, archived) {
   try {
     if (typeof localStorage !== 'undefined') {
-      for (let index = 0; index < localStorage.length; index += 1) {
-        const key = localStorage.key(index)
-        if (key === null || !/^dsh\.workspace\.view\.v\d+$/u.test(key)) continue
-        const state = JSON.parse(localStorage.getItem(key) ?? 'null')
-        const filter = state?.archivedFilter
-        if (filter === 'default' || filter === 'show' || filter === 'only') return filter
-      }
+      const filter = JSON.parse(localStorage.getItem(WORKSPACE_VIEW_STORE_KEY) ?? 'null')?.archivedFilter
+      if (filter === 'default' || filter === 'show' || filter === 'only') return filter
     }
   } catch {
     /* Storage unavailable or holding a foreign shape: use the rendered rows. */
@@ -199,9 +194,7 @@ export function installMindmapBranchHider(getSessionList, getArchivedSessionIds,
        count writes (see captureButtonTexts): not news. */
   const mutatesHiderState = (records, ownRecords) => {
     for (const record of records) {
-      /* Attribute records are handled exclusively by wipesHiddenRowClass below
-         (row-class rewrites → frame path): every other attribute change cannot
-         alter hiding or counts and must not schedule the throttled scan. */
+      /* Row identity/class rewrites use the frame path below. */
       if (record.type === 'attributes') continue
       /* Text rewrites matter in two places the row/button passes READ: the
          overflow button's count (the archived-filter switch and watermark
@@ -258,7 +251,7 @@ export function installMindmapBranchHider(getSessionList, getArchivedSessionIds,
         for (const row of browser.querySelectorAll('[role="treeitem"].dsh-ws-mindmap-hidden-row')) {
           row.classList.remove('dsh-ws-mindmap-hidden-row')
         }
-        for (const button of browser.querySelectorAll('button.dsh-ws-mindmap-no-overflow')) {
+        for (const button of browser.querySelectorAll('button[data-row-key^="overflow:"]')) {
           button.classList.remove('dsh-ws-mindmap-no-overflow')
           restoreButtonText(button)
         }
@@ -277,18 +270,7 @@ export function installMindmapBranchHider(getSessionList, getArchivedSessionIds,
     for (const id of [...mindmapBlankSessions]) {
       if (archived.has(id) || mindmapRegistry.isBranch(id)) mindmapBlankSessions.delete(id)
     }
-    /* The harness renders ONLY the current blank session (a provisional New
-       Session row), with the localized placeholder title — the stored title
-       is empty, so title matching cannot see it. It counts as family when it
-       is a registry root/branch, resolves to one through the parent chain, or
-       was created by this plugin's mind-map createSession (in-flight set). A
-       plus-button blank session is none of those and stays visible. */
     const currentId = currentSessionOf(list.byId) ?? null
-    const currentSummary = currentId !== null ? list.byId[currentId] : undefined
-    const blankFamilyCurrent = currentSummary !== undefined && currentSummary.blank === true
-      && (mindmapRegistry.isBranch(currentId)
-        || isMindmapFamilySession(list, currentId)
-        || mindmapBlankSessions.has(currentId))
     /* The sidebar on screen is the truth for two things the Workspace snapshot
        cannot answer: which sessions are rendered at all (the Harness folds
        groups with a watermark) and whether archived rows are being shown
@@ -297,143 +279,72 @@ export function installMindmapBranchHider(getSessionList, getArchivedSessionIds,
        which carry `data-row-key="session:<id>"`. */
     const browser = document.querySelector('[data-slot="sidebar.workspaces"]')
     if (browser === null) return
-    /* Collect the rows ONCE: the per-group count pass reuses this list (via
-       section.contains) instead of re-querying the DOM once per group. */
-    const rows = [...browser.querySelectorAll('[role="treeitem"]')]
+    const rows = []
     const renderedIds = new Set()
-    for (const row of rows) {
+    for (const row of browser.querySelectorAll('[role="treeitem"]')) {
       const rowKey = row.getAttribute('data-row-key')
-      if (rowKey !== null && rowKey.startsWith('session:')) renderedIds.add(rowKey.slice('session:'.length))
+      if (row.hasAttribute('aria-expanded') || rowKey?.startsWith('workspace:')) continue
+      const id = sidebarSessionId(rowKey)
+      if (id !== null) renderedIds.add(id)
+      rows.push({ row, id })
     }
-    /* The archived filter decides which sessions the Harness counts as rows at
-       all. Read it from ui-workspace's persisted view state (with a DOM
-       fallback), then derive the two modes the census and count need. */
     const archivedFilter = archivedFilterOf(renderedIds, archived)
-    const archivedShown = archivedFilter !== 'default'
-    const onlyArchived = archivedFilter === 'only'
-    const byTitle = new Map()
-    /* All driving inputs folded into the scan signature (see header): the row
-       pass and the per-group count pass only run when one of them changed. */
-    const sessionSig = []
-    for (const id of list.ids) {
-      const summary = list.byId[id]
-      if (summary === undefined) continue
-      const title = typeof summary.displayTitle === 'string' ? summary.displayTitle.trim() : ''
-      const isFamily = isMindmapFamilySession(list, id)
-      sessionSig.push(`${id}\u0001${title}\u0001${summary.blank ? 1 : 0}\u0001${summary.origin ?? ''}\u0001${archived.has(String(id)) ? 1 : 0}\u0001${isFamily ? 1 : 0}\u0001${String(id) === String(currentId) ? 1 : 0}`)
-      /* Subagent rows TAKE PART in the title census (the row pass hides by
-         title regardless of origin): a family subagent's unique title must
-         produce a hidden vote, and a non-family subagent sharing a family
-         title must count as a visible vote — otherwise the double guarantee
-         is computed over a different population than the rows it hides.
-         Blank rows stay excluded (matched structurally below, never by the
-         stored title). Archived rows vote only while the Harness renders them:
-         under the default filter they can never appear, so they must not vote;
-         with "show"/"only" they are exactly the family rows that would leak. */
-      if (summary.blank) continue
-      if (!archivedShown && archived.has(String(id))) continue
-      if (title === '') continue
-      if (!byTitle.has(title)) byTitle.set(title, { hidden: 0, visible: 0 })
-      const entry = byTitle.get(title)
-      if (isFamily) entry.hidden += 1
-      else entry.visible += 1
-    }
-    const hideTitles = new Set()
-    for (const [title, entry] of byTitle) {
-      if (entry.hidden > 0 && entry.visible === 0) hideTitles.add(title)
-    }
-    const rowDecisions = []
+    const { hiddenIds, countedIds, hidesUnkeyedTitle, overflowFor } = mindmapSidebarVisibility(list, {
+      currentId, blankSessions: mindmapBlankSessions, isFamily: isMindmapFamilySession, archived, archivedFilter,
+    })
     const rowSig = []
-    for (const row of rows) {
-      // Workspace group headers expose aria-expanded — not session rows, so
-      // never hidden even when a group title equals a family title.
-      if (row.hasAttribute('aria-expanded')) continue
-      // Match the title via its title span, not any leaf span: badges / empty
-      // spacer spans would be caught by a numeric or empty family title.
-      const titleSpan = row.querySelector('span[class*="title"]')
-      const title = titleSpan !== null ? (titleSpan.textContent ?? '').trim() : ''
-      /* Blank current row of a mind-map family: matched structurally, not by
-         title. The harness renders blank rows with the localized New Session
-         label (never the stored title) and omits the time cell on blank rows,
-         while non-blank rows always have one — so "selected + title cell + no
-         time cell" can only be the current blank session's row (blank rows
-         never enter search, and group headers carry aria-expanded instead). */
-      const matched = hideTitles.has(title)
-        || (blankFamilyCurrent
-          && titleSpan !== null
-          && row.getAttribute('aria-selected') === 'true'
-          && row.querySelector('span[class*="time"]') === null)
-      rowDecisions.push({ row, matched })
-      rowSig.push(`${title}\u0001${matched ? 1 : 0}\u0001${row.classList.contains('dsh-ws-mindmap-hidden-row') ? 1 : 0}`)
+    const unkeyedRows = []
+    for (const item of rows) {
+      const { row, id } = item
+      let matched = hiddenIds.has(id)
+      if (id === null) {
+        unkeyedRows.push(row)
+        const titleSpan = row.querySelector('span[class*="title"]')
+        // A provisional New Session has a localized label and no time cell.
+        const blank = titleSpan !== null && row.getAttribute('aria-selected') === 'true'
+          && row.querySelector('span[class*="time"]') === null
+        matched = blank ? hiddenIds.has(currentId) && list.byId[currentId]?.blank === true
+          : hidesUnkeyedTitle(titleSpan?.textContent?.trim())
+      }
+      item.matched = matched
+      rowSig.push(`${id ?? ''}\u0001${matched ? 1 : 0}\u0001${row.classList.contains('dsh-ws-mindmap-hidden-row') ? 1 : 0}`)
     }
     /* Current overflow-button texts: a foreign (harness) button rewrite shows
        up here and forces the count pass even when rows/sessions look unchanged. */
-    const buttonTextSig = [...browser.querySelectorAll('button[aria-expanded]')]
-      .map(button => (button.textContent ?? ''))
+    const buttons = [...browser.querySelectorAll('button[aria-expanded][data-row-key^="overflow:"]')]
+    const buttonTextSig = buttons
+      .map(button => `${button.getAttribute('data-row-key')}\u0001${button.getAttribute('aria-expanded')}\u0001${button.textContent ?? ''}`)
       .join('\u0004')
     const workspaces = getWorkspaces?.() ?? []
     const wsSig = workspaces
-      .map(w => `${String(w.title ?? '')}\u0001${(w.sessionIds ?? []).map(String).sort().join('\u0003')}`)
+      .map(w => `${w.workspaceId ?? ''}\u0001${(w.sessionIds ?? []).map(String).sort().join('\u0003')}`)
       .join('\u0002')
-    const signature = `${sessionSig.join('\u0002')}\u0003${wsSig}\u0003${rowSig.join('\u0002')}\u0003${buttonTextSig}\u0003${blankFamilyCurrent ? 1 : 0}\u0003${archivedShown ? 1 : 0}`
+    const signature = [
+      [...hiddenIds].join('\u0002'), [...countedIds].join('\u0002'), wsSig,
+      rowSig.join('\u0002'), buttonTextSig, archivedFilter,
+    ].join('\u0003')
     /* Identical inputs → the DOM already reflects the desired state: skip
        every write (class toggles, count patches) and the per-group pass. */
     if (signature === lastSignature) return
     lastSignature = signature
-    /* Data-side twin of the row pass below — the same census keyed by session id
-       instead of a rendered row: the sheet must be in place BEFORE the Harness
-       renders these rows to keep them out of its animation measurement (header). */
-    const hiddenIds = new Set()
-    for (const id of list.ids) {
-      const summary = list.byId[id]
-      if (summary === undefined) continue
-      const key = String(id)
-      const title = typeof summary.displayTitle === 'string' ? summary.displayTitle.trim() : ''
-      /* Exactly the row pass's rule: a title vote hides the row whatever its
-         archive flag, and a blank row only ever renders for the CURRENT session
-         — the shape the structural branch there detects. */
-      const matched = summary.blank
-        ? blankFamilyCurrent && key === String(currentId)
-        : title !== '' && hideTitles.has(title)
-      if (matched) hiddenIds.add(key)
-    }
-    /* An overflow button whose whole group is hidden has nothing left to reveal
-       (that group's mind-map entries are its access path), so it must leave the
-       layout with those rows — a frame later it would skew the same animation by
-       its own height. The test is strict: every group session is hidden, or one
-       the Harness would not render here anyway (unknown id, non-current blank,
-       archived while no archived row is on screen). */
-    /* The Harness's row population: subagents are never rendered as session
-       rows, non-current blanks are dropped, and archived sessions appear only
-       while the filter shows them. */
-    const countedByHarness = (key) => {
-      const summary = list.byId[key]
-      if (summary === undefined) return false
-      if (summary.origin === 'subagent') return false
-      if (summary.blank) return false
-      if (onlyArchived) return archived.has(key)
-      return archivedShown || !archived.has(key)
-    }
+    /* Use the button's own workspace key, not a possibly duplicated group
+       title or the first enclosing section that happens to have a button. */
     const buttonKeys = []
-    const allHidden = (ids) => ids.length > 0 && ids.every((id) => {
-      const key = String(id)
-      if (hiddenIds.has(key)) return true
-      const summary = list.byId[key]
-      if (summary === undefined || summary.origin === 'subagent') return true
-      if (summary.blank === true && key !== String(currentId)) return true
-      if (onlyArchived) return !archived.has(key)
-      return !archivedShown && archived.has(key)
-    })
+    const overflow = new Map()
+    const addGroup = (key, ids) => {
+      const { allHidden, hiddenFolded } = overflowFor(ids, renderedIds)
+      if (allHidden) buttonKeys.push(key)
+      overflow.set(`overflow:${key}`, hiddenFolded)
+    }
     const accounted = new Set(workspaces.flatMap(workspace => (workspace.sessionIds ?? []).map(String)))
     for (const workspace of workspaces) {
       const workspaceId = String(workspace?.workspaceId ?? '')
       if (workspaceId === '') continue
-      if (allHidden(workspace.sessionIds ?? [])) buttonKeys.push(workspaceId)
+      addGroup(workspaceId, workspace.sessionIds ?? [])
     }
-    /* The ungrouped bucket (group key, and therefore button key, `''`) owns the sessions no workspace lists — the same set the count pass derives. */
-    if (allHidden(list.ids.map(String).filter(id => !accounted.has(id)))) buttonKeys.push('')
+    addGroup('', list.ids.filter(id => !accounted.has(String(id))))
     publishHiddenRows(hiddenRowsCss(hiddenIds, buttonKeys))
-    for (const decision of rowDecisions) {
+    for (const decision of rows) {
       decision.row.classList.toggle('dsh-ws-mindmap-hidden-row', decision.matched)
     }
     /* The Harness's own `sessions.expand` number is the baseline: it already
@@ -441,51 +352,28 @@ export function installMindmapBranchHider(getSessionList, getArchivedSessionIds,
        group keeps folded). This hider only subtracts the rows IT hides that the
        Harness still counts — hidden sessions that are not rendered at all.
        Hidden rendered rows are already outside that baseline. */
-    for (const header of browser.querySelectorAll('[role="treeitem"][aria-expanded]')) {
-      /* Real-workspace headers sit inside a HoverCard span (ungrouped header
-         does not); walk up to the section holding the overflow button. */
-      let section = header.parentElement
-      while (section !== null && section !== browser
-          && section.querySelector(':scope > button[aria-expanded]') === null) {
-        section = section.parentElement
-      }
-      if (section === null || section === browser) continue
-      const button = section.querySelector(':scope > button[aria-expanded]')
-      if (button === null) continue
-      /* Expanded list shows the collapse label — nothing to fix. */
-      if (button.getAttribute('aria-expanded') === 'true') continue
-      /* Match group by header title: real workspace -> its sessionIds; else
-         the ungrouped bucket (sessions no workspace has). */
-      const titleEl = header.querySelector('span[class*="title"]')
-      const groupTitle = (titleEl?.textContent ?? '').trim()
-      const workspace = workspaces.find(w => w.title === groupTitle)
-      let ids
-      if (workspace !== undefined) {
-        ids = (workspace.sessionIds ?? []).map(String)
-      } else {
-        const accounted = new Set(workspaces.flatMap(w => (w.sessionIds ?? []).map(String)))
-        ids = list.ids.filter(id => !accounted.has(String(id)))
+    for (const button of buttons) {
+      const hiddenUnrendered = overflow.get(button.getAttribute('data-row-key'))
+      // Without row identity we cannot distinguish a folded row from an
+      // already rendered one. Keep the original count and access path.
+      if (!hiddenUnrendered || button.getAttribute('aria-expanded') === 'true'
+          || unkeyedRows.some(row => button.parentElement?.contains(row))) {
+        button.classList.remove('dsh-ws-mindmap-no-overflow')
+        restoreButtonText(button)
+        continue
       }
       /* `base` is the Harness's own number: its last captured text, else the text
          this element currently shows — never a value this pass wrote itself. */
       const base = harnessTextOf(button)
       const baseNumber = base.match(/\d+/)
       if (baseNumber === null) {
+        button.classList.remove('dsh-ws-mindmap-no-overflow')
         restoreButtonText(button)
         continue
-      }
-      let hiddenUnrendered = 0
-      for (const id of ids) {
-        const key = String(id)
-        if (hiddenIds.has(key) && !renderedIds.has(key) && countedByHarness(key)) hiddenUnrendered += 1
       }
       const remaining = Number(baseNumber[0]) - hiddenUnrendered
       if (remaining > 0) {
         button.classList.remove('dsh-ws-mindmap-no-overflow')
-        if (Number(baseNumber[0]) === remaining) {
-          restoreButtonText(button)
-          continue
-        }
         /* The button's only number is the count — swap it in place, keeping the
            baseline so a later restore writes the real count back. */
         const written = base.replace(/\d+/, String(remaining))
@@ -579,9 +467,9 @@ export function installMindmapBranchHider(getSessionList, getArchivedSessionIds,
      do that, so the filter matches the row exactly — panel buttons and the
      overflow button (constant className in the harness) never match, and this
      hider's own toggles re-enter here once and settle on an identical signature. */
-  const wipesHiddenRowClass = (records) => {
+  const rewritesSessionRow = (records) => {
     for (const record of records) {
-      if (record.type !== 'attributes' || record.attributeName !== 'class') continue
+      if (record.type !== 'attributes') continue
       const target = record.target
       if (target instanceof Element && target.matches('[role="treeitem"]')) return true
     }
@@ -605,7 +493,7 @@ export function installMindmapBranchHider(getSessionList, getArchivedSessionIds,
       apply()
       return
     }
-    if (records !== undefined && records.length > 0 && wipesHiddenRowClass(records)) {
+    if (records !== undefined && records.length > 0 && rewritesSessionRow(records)) {
       /* Row-class rewrite (React wiped our hidden class): re-hide within the
          same animation frame, BEFORE the next paint — the wiped row is never
          painted visible, unlike a 400 ms throttled scan. Coalesced to one
@@ -641,7 +529,7 @@ export function installMindmapBranchHider(getSessionList, getArchivedSessionIds,
     observedTarget = target
     /* Class attributes are watched for the row-rewrite path above: React wiping
        dsh-ws-mindmap-hidden-row emits NO childList record. */
-    observer.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'], characterData: true })
+    observer.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-row-key'], characterData: true })
   }
   const observer = new MutationObserver(schedule)
   /* Guard: re-anchor ONLY when the observed target was actually replaced
@@ -680,7 +568,7 @@ export function installMindmapBranchHider(getSessionList, getArchivedSessionIds,
       for (const row of browser.querySelectorAll('[role="treeitem"].dsh-ws-mindmap-hidden-row')) {
         row.classList.remove('dsh-ws-mindmap-hidden-row')
       }
-      for (const button of browser.querySelectorAll('button.dsh-ws-mindmap-no-overflow')) {
+      for (const button of browser.querySelectorAll('button[data-row-key^="overflow:"]')) {
         button.classList.remove('dsh-ws-mindmap-no-overflow')
         restoreButtonText(button)
       }

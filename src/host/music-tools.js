@@ -448,22 +448,6 @@ export async function composeAndSave(ctx, workspace, config, writeQueues, sessio
   }
 }
 
-const MUSIC_COMPOSE_SECTION = [
-  'Music workshop: when the user asks to create, compose, generate, write, or produce a new piece of music (including 生成音乐 / 作曲 / 写歌 / 配乐 / 背景音乐), call `music_compose`;',
-  'it opens the AI Music Workshop, composes the piece, saves the project and exports the requested format.',
-  'Do not use it to change a piece already open in the workshop — use `music_read_track` / `music_edit_track` for edits.',
-  'Unless the user names an export format, omit `export` so the workshop follows the user\'s last export choice.',
-].join(' ')
-
-/** Register the system-prompt guidance that makes "generate music" select the compose tool. */
-export function installMusicComposeGuidance(systemPromptCtx) {
-  return systemPromptCtx.systemPrompt.section({
-    name: 'tool:music-compose',
-    order: systemPromptCtx.systemPrompt.getSectionOrder('TOOL_SCHEDULE') + 1,
-    text: MUSIC_COMPOSE_SECTION,
-  })
-}
-
 export const MUSIC_TOOL_NAMES = Object.freeze([readTrackTool.name, editTrackTool.name, 'music_compose'])
 
 /**
@@ -481,9 +465,18 @@ export function installMusicTools(ctx, options = {}) {
     enableCompose: true,
     writeQueues: options.writeQueues,
   }))
-  const disposers = tools.map(tool => ctx.tools.register(tool))
+  const disposers = []
+  try {
+    for (const tool of tools) disposers.push(ctx.tools.register(tool))
+  } catch (error) {
+    for (const dispose of disposers.reverse()) {
+      try { dispose() } catch { /* the owning scope may already be unwinding */ }
+    }
+    throw error
+  }
   return () => {
-    for (const dispose of disposers) dispose()
+    for (const dispose of disposers) {
+      try { dispose() } catch { /* the owning scope may already be unwinding */ }
+    }
   }
 }
-

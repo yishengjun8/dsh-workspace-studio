@@ -25,8 +25,8 @@ The preview pane sits left of the chat by default and can move to the right in s
 | 🏃 **Run console** | Run scripts and `.exe` files in the lower half of the preview with live stdout / stderr; interpreters are configurable per file or per extension. |
 | 🛡️ **Command file permissions** | Analyze which files an Agent `bash` / `pwsh` command will write before it runs; prompt for unrecorded targets, persist grants. **New sessions / mind maps are paused by default**; resume a scope on its File modification permissions page. |
 | 🧭 **Conversation branch map** | Fork at any turn, click to switch, watch streaming turns, use optional AI summaries, fold cards, and drag top-level session branches to reorder them — while the chat stays open. |
-| 🎼 **AI Music Workshop** | 12 VCSL instruments, multi-track arrangement, piano roll and 16-step drums, AI composition, chat collaboration, chat auto-generation, and WAV / MIDI export. |
-| 🎨 **ComfyUI Workshop** | A center preview tab with a workflow library, load area, parameter editor, assets, queue, skill packs, canvas-workflow extraction (ComfyUI 0.37 subgraphs are expanded), and preset import/export; long runs that outlive the agent wait can still be collected from the queue history; the agent drives a local or remote ComfyUI through `comfyui_workflow` and friends; generated media appears in the workshop and chat through Host-signed media URLs. |
+| 🎼 **AI Music Workshop** | 12 VCSL instruments, multi-track arrangement, piano roll and 16-step drums, AI composition, chat collaboration, chat auto-generation, and WAV / MIDI export; chat capabilities are not injected by default and are enabled per conversation inside the workshop. |
+| 🎨 **ComfyUI Workshop** | A center preview tab with a workflow library, load area, parameter editor, assets, queue, skill packs, canvas-workflow extraction (ComfyUI 0.37 subgraphs are expanded), and preset import/export; long runs that outlive the agent wait can still be collected from the queue history; chat tools and the companion skill are not injected by default and become available per conversation only after explicit opt-in, when the agent can drive a local or remote ComfyUI through `comfyui_workflow` and friends; generated media appears in the workshop and chat through Host-signed media URLs. |
 | 🎯 **Editor context** | Inject the open file, selected code, or score state into the conversation; collapse it to a one-line chip and keep titles clean. |
 | 📊 **Collections / mobile / token stats / updates** | Filter workspaces by collection; switch to the phone-column layout; inspect per-model usage; update the plugin from Settings. |
 
@@ -54,8 +54,9 @@ The preview pane sits left of the chat by default and can move to the right in s
 - **Right-click the tab strip → Open Music Workshop**.
 - Create tracks from 12 VCSL sample instruments and arrange them on the timeline; write melodies in the piano roll and drums in the 16-step machine.
 - **AI composition** takes a description plus style / mood / duration / instruments; keep editing afterwards, with per-track undo / redo.
-- **Chat collaboration**: say "make the piano sparser in bar 3" in the conversation and only that track changes; the piece's BPM / key / bar count / chord progression stay locked.
-- **Chat auto-generation**: say "generate an 8-bar lofi piano piece and export WAV"; the plugin opens a new tab, composes, saves, and exports.
+- **Opt in from chat when needed**: installing the plugin or opening the workshop never sends music tools, instructions, or score state to the model. Before chat collaboration or auto-generation, turn on the **Use in chat** switch in the workshop header. It affects only the current conversation, and turning it off removes the capability from later requests.
+- **Chat collaboration**: once enabled, say "make the piano sparser in bar 3" in the conversation and only that track changes; the piece's BPM / key / bar count / chord progression stay locked.
+- **Chat auto-generation**: once enabled, say "generate an 8-bar lofi piano piece and export WAV"; the plugin opens a new tab, composes, saves, and exports. The input-dock score pill separately controls whether the next message carries the score, and defaults off.
 - **Export** WAV (44.1 / 48 kHz, 16 / 24 bit, mono / stereo), MIDI (multi-track), or a `.music.json` project.
 
 ### 4. Generate images / video with the ComfyUI workshop
@@ -63,7 +64,7 @@ The preview pane sits left of the chat by default and can move to the right in s
 - **Right-click the tab strip → Open ComfyUI Workshop**; it occupies the center preview column without taking over the chat.
 - In Settings → **ComfyUI**, fill in the server address, API-key environment variable name, ComfyUI install directories, and skill-pack directory, then press Test connection.
 - Upload reference images / audio / video in the load area and run a library workflow with parameters; use background jobs for video and audio. A timed-out agent wait no longer cancels the ComfyUI job; when it finishes, use “Add to assets” in the queue history.
-- You can also tell the agent "draw a red cat with ComfyUI": it lists the workflow library first, then runs it, and results appear under assets, in chat, and in the workshop. Skill packs, preset zip import/export, and canvas-workflow extraction all live in the panel.
+- To involve the agent, first turn on the **Use in chat** switch in the workshop header, then tell it "draw a red cat with ComfyUI". The opt-in affects only the current conversation; the agent lists the workflow library first, then runs it, and results appear under assets, in chat, and in the workshop. Skill packs, preset zip import/export, and canvas-workflow extraction all live in the panel.
 - Canvas extraction supports ComfyUI 0.37 subgraphs (`definitions.subgraphs`); “extract by component” skips broken components (for example an ImageScaleToTotalPixels with no `image` input) with a warning and still saves the usable flows.
 
 ## ⚡ Quick start
@@ -135,7 +136,7 @@ Most deployment knobs live in the plugin row of `cordis.patch.yml`; the full sch
 | `maxSiteBytes` | `33554432` | Per-subresource limit for the HTML preview site. |
 | `enableVcsStatus` | `true` | Master switch for Git / SVN status in the file tree. |
 | `enableCommandPermissions` | `true` | Deployment-level switch for the command file gate. |
-| `enableMusicChat` | `true` | Registers the `music_compose` tool used by chat auto-generation. |
+| `enableMusicChat` | `true` | Deployment policy: lets a conversation that explicitly enabled the music workshop mount `music_compose`. When off, manual composition and read/edit chat tools remain available, but the auto-generation tool is not offered. It never exposes prompts or tools proactively. |
 | `comfyui` | see below | Deployment defaults for ComfyUI (`baseUrl` / `apiKeyEnv` / timeouts / media caps / `dataDir` / `skillsDir`, etc.); settings-page overrides live in `settings.json` beside the library and never rewrite the config. |
 | `maxCollections` | `50` | Maximum number of user-created workspace collections. |
 | `enableUpdateCheck` | `true` | Allows "check for updates" and "download and update". |
@@ -177,7 +178,7 @@ ComfyUI server settings, the API-key environment variable name, and the workflow
 ```sh
 pnpm install --config.auto-install-peers=false
 npm run bundle     # src/client → lib/client.js, src/host → lib/index.js
-npm run check      # eight zero-dependency gates: dual-target / modules / contract / API / locale / music collaboration / ComfyUI / client boot
+npm run check      # nine zero-dependency gates: dual-target / modules / contract / API / locale / music collaboration / workshop activation / ComfyUI / client boot
 ```
 
 Commit the rebuilt artifacts: Git installs and the plugin updater consume `lib/` from the repository. **Do not modify Harness source**; every bridge lives in this package and is restored on uninstall.

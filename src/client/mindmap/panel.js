@@ -258,8 +258,8 @@ export function MindmapSessionsPanel({ useSessions, useWorkspaces, groupTitle, o
       },
         ordered.map(doc => {
           const row = byId[String(doc.sessionId)]
-          /* Show the mind map's own title (doc.rootTitle), not the session's. */
-          const label = doc.rootTitle ?? row?.displayTitle ?? ''
+          /* This is the family's only sidebar entry, even before its first title arrives. */
+          const label = doc.rootTitle?.trim() || row?.title?.trim() || translate('mindmap.session.untitled')
           const count = (doc.branchSessionIds ?? []).length
           const sid = String(doc.sessionId)
           /* Any streaming family member spins the icon (the hidden rows' signal). */

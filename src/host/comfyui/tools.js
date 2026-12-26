@@ -974,11 +974,20 @@ function skillDefinition(runtime) {
 export function registerComfyUITools(ctx, runtime) {
     const tools = ctx.tools;
     const disposers = [];
-    // Main entry first: generating = comfyui_workflow list → run. The
-    // hand-written-workflow pair (object_info → run) is secondary and last.
-    disposers.push(tools.register(workflowDefinition(runtime, ctx)));
-    disposers.push(tools.register(skillDefinition(runtime)));
-    disposers.push(tools.register(objectInfoDefinition(runtime)));
-    disposers.push(tools.register(runDefinition(runtime, ctx)));
-    return disposers;
+    try {
+        // Main entry first: generating = comfyui_workflow list → run. The
+        // hand-written-workflow pair (object_info → run) is secondary and last.
+        disposers.push(tools.register(workflowDefinition(runtime, ctx)));
+        disposers.push(tools.register(skillDefinition(runtime)));
+        disposers.push(tools.register(objectInfoDefinition(runtime)));
+        disposers.push(tools.register(runDefinition(runtime, ctx)));
+        return disposers;
+    }
+    catch (error) {
+        // A partial mount would expose a subset of the capability; undo it as one unit.
+        for (const dispose of disposers.reverse()) {
+            try { dispose(); } catch { /* the owning scope may already be unwinding */ }
+        }
+        throw error;
+    }
 }

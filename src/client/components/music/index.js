@@ -44,6 +44,7 @@ import { MUSIC_ARRANGE_BAR_WIDTH_DEFAULT, MUSIC_ROLL_GRID_WIDTH_DEFAULT, MUSIC_R
 import { applyMusicOps, musicEditSummary, musicTrackFingerprint, validateRewrittenNotes } from '../../../shared/music-edit.js'
 import { useMindmapSummaryModels } from '../../hooks/mindmap-summary-models.js'
 import { useChatModel } from '../../chat-model.js'
+import { useWorkshopActivation } from '../../workshop-activation.js'
 import { isFollowChatModel, musicModelKey, normalizeMusicExportPrefs } from '../../music-prefs.js'
 import { MusicDiscardDialog, MusicDurationDialog, MusicOpenDialog, MusicSaveDialog } from './dialogs.js'
 import { MusicExportDialog } from './export-dialog.js'
@@ -178,6 +179,7 @@ export function MusicDock({
   const autoStartedRef = useRef(null)
   const followChat = isFollowChatModel(modelChoice)
   const chatModel = useChatModel(chatSessionId)
+  const activation = useWorkshopActivation(chatSessionId, 'music')
   const chatModelLabel = chatModel === null
     ? ''
     : (models.find(model => model.provider === chatModel.provider && model.model === chatModel.model)?.name
@@ -1515,6 +1517,19 @@ export function MusicDock({
     if (next !== null) commit(next, { restart: true })
   }
 
+  const activationLabel = activation.phase === 'error'
+    ? translate('workshop.chat.failed')
+    : activation.phase === 'ready' && !activation.available
+      ? translate('workshop.chat.unavailable')
+      : translate('workshop.chat.enable')
+  const activationTitle = activation.phase === 'error'
+    ? translate('workshop.chat.failed.title', { message: activation.error ?? '' })
+    : activation.phase === 'ready' && !activation.available
+      ? translate('workshop.chat.unavailable.title')
+      : activation.enabled
+        ? translate('workshop.chat.disable.title')
+        : translate('workshop.chat.enable.title')
+
   return h('div', {
     className: 'dsh-ws-music',
     ref: rootRef,
@@ -1577,6 +1592,19 @@ export function MusicDock({
         : h('span', { className: 'dsh-ws-music-subtitle' },
           h('span', { className: 'dsh-ws-music-savedpath', title: savedPath }, savedPath))),
     h('span', { className: 'dsh-ws-music-spacer' }),
+    h('button', {
+      'aria-busy': activation.busy || activation.phase === 'loading',
+      'aria-checked': activation.enabled,
+      className: 'dsh-ws-chat-toggle',
+      disabled: activation.phase !== 'ready' || !activation.available || activation.busy,
+      onClick: () => { void activation.toggle() },
+      role: 'switch',
+      title: activationTitle,
+      type: 'button',
+    },
+    h('span', { 'aria-hidden': true, className: 'dsh-ws-chat-switch-track' },
+      h('span', { className: 'dsh-ws-chat-switch-thumb' })),
+    h('span', { className: 'dsh-ws-chat-toggle-label' }, activationLabel)),
     h('button', {
       'aria-expanded': cacheOpen,
       'aria-haspopup': 'dialog',
@@ -2170,7 +2198,4 @@ export function MusicDock({
     seconds: durationConfirm.seconds,
   }))
 }
-
-
-
 

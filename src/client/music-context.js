@@ -3,8 +3,8 @@
  * The workshop tab in front publishes a compact <music_piece> envelope for its session; the
  * send seam in controllers.js prepends it (after any editor envelope) and context-bridge folds
  * it into the same one-line summary chip the file envelopes use. The input dock reads the same
- * entry for its pill, so what rides the next prompt is visible before sending and can be
- * switched off with one click. A workshop tab in the background keeps its collaboration bridge
+ * entry for its pill, so what rides the next prompt is visible before sending. The pill defaults
+ * OFF; only an explicit click attaches the score to a prompt. A workshop tab in the background keeps its collaboration bridge
  * registered but publishes nothing, so the pill and the next send both stop carrying the score.
  *
  * Module memory on purpose: an envelope describes a live page, so it must not outlive a reload.

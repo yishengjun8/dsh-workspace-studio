@@ -2283,7 +2283,7 @@ export function WorkspaceExplorer({
         className: 'dsh-ws-preview-body dsh-ws-comfy-dock',
         key: tab.path,
         style: tab.path === panePath ? undefined : { display: 'none' },
-      }, h(ComfyUIDock, { active: tab.path === panePath }))
+      }, h(ComfyUIDock, { active: tab.path === panePath, chatSessionId: sessionId ?? previewSessionId }))
     }
     if (isPermissionTab(tab)) {
       return h('div', {

@@ -76,6 +76,7 @@ const ROUTES = Object.freeze({
   musicCollabAck: { path: '/music/collab/patch/ack', failure: { code: 'music-collab-failed', key: 'error.music.collab-failed' } },
   musicJobs: { path: '/music/jobs', failure: { code: 'music-collab-failed', key: 'error.music.collab-failed' } },
   musicJobsAck: { path: '/music/jobs/ack', failure: { code: 'music-collab-failed', key: 'error.music.collab-failed' } },
+  workshopActivation: { path: '/workshop-activation', failure: { code: 'workshop-activation-failed', key: 'error.workshop.activation-failed' }, invalid: 'error.invalid-response.workshop-activation' },
   /* ComfyUI workshop: every route the Host exposes under /comfyui, mirrored here. The legacy
      paths are mapped once in COMFY_ROUTE_TABLE below; the single transport still lives here. */
   comfyConfig: { path: '/comfyui/config', failure: { code: 'comfyui-failed', key: 'error.comfyui-failed' }, invalid: 'error.invalid-response.comfyui' },
@@ -616,6 +617,40 @@ export const ackMusicJobRequest = (payload, signal) => request(ROUTES.musicJobsA
   body: payload,
   timeoutMs: 10_000,
   signal,
+})
+
+function workshopActivationPayload(value) {
+  if (value === null || typeof value !== 'object' || typeof value.sessionId !== 'string') return undefined
+  const flags = (map) => {
+    if (map === null || typeof map !== 'object') return undefined
+    const out = {}
+    for (const capability of ['comfyui', 'music']) {
+      if (typeof map[capability] !== 'boolean') return undefined
+      out[capability] = map[capability]
+    }
+    return out
+  }
+  const capabilities = flags(value.capabilities)
+  const effective = flags(value.effective)
+  const available = flags(value.available)
+  if (capabilities === undefined || effective === undefined || available === undefined) return undefined
+  return { sessionId: value.sessionId, capabilities, effective, available }
+}
+
+/** Read which workshop capabilities this session's model can currently see. */
+export const workshopActivationRequest = (sessionId, signal) => request(ROUTES.workshopActivation, {
+  query: { session: sessionId },
+  timeoutMs: 10_000,
+  signal,
+  decode: workshopActivationPayload,
+})
+/** Explicitly expose or hide one workshop capability for this session only. */
+export const setWorkshopActivationRequest = (sessionId, capability, enabled, signal) => request(ROUTES.workshopActivation, {
+  method: 'PUT',
+  body: { session: sessionId, capability, enabled },
+  timeoutMs: 10_000,
+  signal,
+  decode: workshopActivationPayload,
 })
 
 export const deleteMusicCacheRequest = (session, id, signal) => request(ROUTES.musicCacheItem, {

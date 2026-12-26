@@ -15,7 +15,7 @@ import { deleteMusicCacheEntry, listMusicCache, readMusicCacheEntry, upsertMusic
 import { ackMusicCollabPatch, dropMusicCollab, readMusicCollabPatch, upsertMusicCollab } from './music-collab.js'
 import { ackMusicJob, createMusicJob, readMusicJob, resetMusicJobs } from './music-jobs.js'
 import { MUSIC_REWRITE_BARS_MAX, MUSIC_REWRITE_NOTES_MAX } from '../shared/music-edit.js'
-import { installMusicComposeGuidance, installMusicTools } from './music-tools.js'
+import { installMusicTools } from './music-tools.js'
 import { createComfyUIService } from './comfyui/service.js'
 import { createComfyRouteHub } from './comfyui/hub.js'
 import { handleComfyExtraRoute } from './comfyui/api-extra.js'
@@ -23,6 +23,7 @@ import { handleComfyCapabilityRequest } from './comfyui/capability.js'
 import { COMFY_MEDIA_PREFIX } from './comfyui/media.js'
 import { registerComfyUITools } from './comfyui/tools.js'
 import { COMFYUI_SKILL } from './comfyui/skill.js'
+import { createWorkshopActivation } from './workshop-activation.js'
 import { createCommandPermissions } from './command-permissions.js'
 import { createEntry, fsOperation, renameEntry, saveFile } from './write.js'
 import { deleteDraftFile, draftTreeOperation, parseDraftGenerationQuery, readDraftFile, saveDraftFile, validateDraftOwner, validateDraftPayload } from './drafts.js'
@@ -86,8 +87,9 @@ export const Config = z.object({
      NEW scopes plus the explicit per-scope pause / resume state live in permissions/cache.json
      (`interceptNewScopes` / `pausedAt` / `resumedAt`). */
   enableCommandPermissions: z.boolean().default(true),
-  /* Chat auto-generation: when on, the music_compose tool and its short system-prompt guidance are
-     registered. Turning it off leaves the read/edit tools and the whole workshop UI untouched. */
+  /* Chat auto-generation policy: when on, an explicitly activated music session may also mount the
+     music_compose tool. Turning it off leaves the read/edit tools and the workshop UI untouched.
+     This never exposes anything by itself; activation is per session and explicit. */
   enableMusicChat: z.boolean().default(true),
   musicChatTimeoutMs: z.natural().min(10_000).max(600_000).default(300_000),
   gitExecutable: z.string().default('git'),
@@ -206,6 +208,9 @@ const ROUTES = Object.freeze({
      the waiting tool call. Also session-keyed, never workspace-keyed. */
   [`${API_PREFIX}/music/jobs`]: { methods: 'GET, POST' },
   [`${API_PREFIX}/music/jobs/ack`]: { methods: 'POST' },
+  /* Explicit per-session exposure of the workshop tools/skills. Session-keyed like the bridges
+     above, never workspace-keyed and never global. */
+  [`${API_PREFIX}/workshop-activation`]: { methods: 'GET, HEAD, PUT', group: 'workshop' },
   /* ComfyUI workshop: the old plugin's resource/action routes mapped under this plugin's prefix.
      Every write is authenticated by the registered API route; the two capability-URL minting
      routes below stay inside the same fence. */
@@ -252,17 +257,11 @@ const MUSIC_COLLAB_BODY_MAX_BYTES = 1536 * 1024
 /* A generation job carries only the compose brief, never a score or file bytes. */
 const MUSIC_JOB_BODY_MAX_BYTES = 64 * 1024
 const MUSIC_SAMPLE_ROOT = new URL('../assets/vcsl/', import.meta.url)
-/* Short system-prompt routing hint for the ComfyUI tools. The detailed guide remains the
-   companion skill + per-workflow skill packs; this only makes sure the agent starts at the
-   library (comfyui_workflow list) instead of hand-writing a graph. */
-const COMFYUI_GUIDANCE_SECTION = [
-  'ComfyUI workshop: when the user asks to generate or process images/video/audio with ComfyUI, start with `comfyui_workflow` action `list`, then run a matching saved workflow.',
-  'Use `comfyui_object_info` + `comfyui_run` only for hand-written workflows; use `comfyui_skill` for per-workflow skill packs and read a required skill before running its workflow.',
-  'Video and audio runs must use async mode; the generated files appear in chat media links and in the ComfyUI workshop tab.',
-].join(' ')
 /* 50 collections x 40-char names x up to 2000 workspace ids: the honest bound is a few hundred KiB,
    and the envelope never carries file content. */
 const COLLECTIONS_BODY_MAX_BYTES = 512 * 1024
+/* One activation toggle carries a session id, capability and boolean. */
+const WORKSHOP_ACTIVATION_BODY_MAX_BYTES = 4 * 1024
 /* Permission actions are a handful of paths plus a request id; 64 KiB is generous headroom. */
 const PERMISSIONS_BODY_MAX_BYTES = 64 * 1024
 
@@ -464,7 +463,7 @@ async function handleSiteOnly(ctx, config, req, res, url) {
     sendError(req, res, failure.status, failure.code, failure.message, undefined, failure.data)
   }
 }
-async function handleRequest(ctx, config, writeQueues, req, res, permissions, comfy) {
+async function handleRequest(ctx, config, writeQueues, req, res, permissions, comfy, activation) {
   const url = new URL(req.url ?? '/', 'http://x')
   if (!isTrustedRequest(req, trustedHostsOf(ctx))) {
     sendError(req, res, 403, 'request-not-trusted', '请求来源未获授权')
@@ -500,6 +499,15 @@ async function handleRequest(ctx, config, writeQueues, req, res, permissions, co
     }
     if (route.group === 'collections') {
       await handleCollectionsRoute(config, url, req, res, writeQueues)
+      return
+    }
+    if (route.group === 'workshop') {
+      if (req.method === 'PUT') {
+        const payload = await readJsonObject(req, config, WORKSHOP_ACTIVATION_BODY_MAX_BYTES)
+        sendJson(req, res, 200, await activation.set(payload?.session, payload?.capability, payload?.enabled))
+        return
+      }
+      sendJson(req, res, 200, activation.state(url.searchParams.get('session') ?? ''))
       return
     }
     const contextEndpoint = url.pathname === `${API_PREFIX}/context`
@@ -1080,6 +1088,54 @@ export async function apply(ctx, config) {
   await comfyService.init()
   const comfy = { ...comfyService, hub: createComfyRouteHub(ctx, comfyService.runtime) }
   ctx.effect(() => () => comfyService.dispose(), 'workspace-studio: ComfyUI service teardown')
+  /* Model-facing workshop tools are never registered at plugin startup. The coordinator mounts
+     them into one agent scope only after that session explicitly opts in, and removes them on
+     opt-out. The store is loaded before routes and agent announcements so restoration is ordered. */
+  const activation = createWorkshopActivation({
+    writeQueues,
+    getAgent: sessionId => ctx.get('agents')?.get(sessionId),
+    hasTools: () => ctx.get('tools') !== undefined,
+    logger: ctx.logger,
+    register: {
+      comfyui(agentCtx) {
+        const disposers = []
+        try {
+          disposers.push(...registerComfyUITools(agentCtx, comfy.runtime))
+          const skills = agentCtx.get('skills')
+          if (skills !== undefined && typeof skills.register === 'function') {
+            disposers.push(skills.register({ ...COMFYUI_SKILL, content: COMFYUI_SKILL.content }))
+          }
+          return disposers
+        } catch (error) {
+          for (const dispose of disposers.reverse()) {
+            try { dispose() } catch { /* scope teardown may already have removed it */ }
+          }
+          throw error
+        }
+      },
+      music(agentCtx) {
+        return [installMusicTools(agentCtx, {
+          config,
+          ctx,
+          enableCompose: config.enableMusicChat,
+          writeQueues,
+        })]
+      },
+    },
+  })
+  await activation.load()
+  ctx.effect(() => () => activation.dispose(), 'workspace-studio: workshop activation teardown')
+  ctx.inject(['agents'], agentsCtx => {
+    const offCreated = agentsCtx.on('agent/created', ({ agent }) => { activation.agentCreated(agent) })
+    const offDisposed = agentsCtx.on('agent/disposed', ({ agent }) => { activation.agentDisposed(agent) })
+    agentsCtx.effect(() => {
+      activation.reconcile(agentsCtx.agents.list())
+      return () => {
+        offCreated()
+        offDisposed()
+      }
+    }, 'workspace-studio: workshop activation agent lifecycle')
+  })
   const permissions = createCommandPermissions(ctx, config, writeQueues)
   void permissions.ensureLoaded()
   ctx.effect(
@@ -1124,7 +1180,7 @@ export async function apply(ctx, config) {
       kind: 'prefix',
       path: API_PREFIX,
       auth: 'required',
-      handler: (req, res) => handleRequest(ctx, config, writeQueues, req, res, permissions, comfy),
+      handler: (req, res) => handleRequest(ctx, config, writeQueues, req, res, permissions, comfy, activation),
     }),
     'workspace-studio: workspace API',
   )
@@ -1136,7 +1192,7 @@ export async function apply(ctx, config) {
       kind: 'exact',
       path: `${API_PREFIX}/raw`,
       auth: 'anonymous',
-      handler: (req, res) => handleRequest(ctx, config, writeQueues, req, res, permissions, comfy),
+      handler: (req, res) => handleRequest(ctx, config, writeQueues, req, res, permissions, comfy, activation),
     }),
     'workspace-studio: raw browser view',
   )
@@ -1161,60 +1217,13 @@ export async function apply(ctx, config) {
     () => warmMindmapParsedCache(ctx),
     'workspace-studio: mindmap parse cache warm-up',
   )
-  /* Music workshop collaboration tools. Optional injection: a deployment without the tools
-     service still serves the workshop UI, it just has no model-facing tools to drive it, and
-     the panel's collaboration row then reports the missing capability instead of hanging. */
+  /* The tools service also carries the console permission gate. No workshop tool is registered
+     here: activation owns those registrations and scopes them to one explicitly enabled session. */
   ctx.inject(['tools'], toolsCtx => {
-    const dispose = installMusicTools(toolsCtx, {
-      config,
-      ctx,
-      enableCompose: config.enableMusicChat,
-      writeQueues,
-    })
-    toolsCtx.effect(() => dispose, 'workspace-studio: music collaboration tools')
-    /* ComfyUI tools ride the same tools service. Their runtime owns the store/client/queue
-       state; the disposers are collected on the same fiber so an unload leaves no registrations. */
-    toolsCtx.effect(() => {
-      const disposers = registerComfyUITools(toolsCtx, comfy.runtime)
-      return () => {
-        for (const disposeComfy of disposers) {
-          try { disposeComfy() } catch { /* already disposed */ }
-        }
-      }
-    }, 'workspace-studio: ComfyUI tools')
     /* Console file-permission gate: registered next to the tools service it observes. The listener is
        a `tools/pre-execute` waterfall participant, so it must call next() when it allows. */
     const disposeGate = permissions.install(toolsCtx)
     toolsCtx.effect(() => disposeGate, 'workspace-studio: console file permission gate')
   })
-  /* The "generate music" intent reaches the compose tool through this short guidance section; it is
-     registered only when the compose tool itself exists, so it never names an uncallable tool. */
-  ctx.inject(['tools', 'systemPrompt'], promptCtx => {
-    if (!config.enableMusicChat) return
-    const dispose = installMusicComposeGuidance(promptCtx)
-    promptCtx.effect(() => dispose, 'workspace-studio: music compose guidance')
-  })
-  /* The ComfyUI tools have their own short routing hint so "画一张图" reaches comfyui_workflow
-     list before any hand-written graph attempt. */
-  ctx.inject(['tools', 'systemPrompt'], promptCtx => {
-    const dispose = promptCtx.systemPrompt.section({
-      name: 'tool:comfyui-workflow',
-      order: promptCtx.systemPrompt.getSectionOrder('TOOL_SCHEDULE') + 2,
-      text: COMFYUI_GUIDANCE_SECTION,
-    })
-    promptCtx.effect(() => dispose, 'workspace-studio: ComfyUI guidance')
-  })
-  /* Optional companion skill: the old plugin shipped the workflow-management guide as a
-     runtime skill. Hosts without a skills service still get the detailed tool descriptions. */
-  ctx.effect(() => {
-    try {
-      const skills = ctx.get('skills')
-      if (skills === undefined || typeof skills.register !== 'function') return () => {}
-      return skills.register({ ...COMFYUI_SKILL, content: COMFYUI_SKILL.content })
-    } catch (error) {
-      try { ctx.logger.warn(`[workspace-studio] ComfyUI skill registration skipped: ${String(error)}`) } catch { /* no logger */ }
-      return () => {}
-    }
-  }, 'workspace-studio: ComfyUI companion skill')
   ctx.effect(() => () => resetMusicJobs(), 'workspace-studio: music job bridge teardown')
 }

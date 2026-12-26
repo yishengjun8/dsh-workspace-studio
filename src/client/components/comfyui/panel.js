@@ -10,6 +10,8 @@ import { getBinary, getJson, getList, postForm, postJson, postRaw } from "./api.
 import { panelStore, usePanelOpen, usePanelTab } from "./panel-store.js";
 import { ComfyUIIcon } from "./icons.js";
 import { Lightbox } from './lightbox.js';
+import { translate } from '../../locale/index.js';
+import { useWorkshopActivation } from '../../workshop-activation.js';
 const GEOM_KEY = 'dsh-comfyui-panel-geom';
 function loadGeom() {
     try {
@@ -3524,8 +3526,9 @@ function JobRow(props) {
  * and all their dialogs, but drops the floating window geometry: the preview tab is
  * the frame now. Connection failure stays visible here instead of closing the panel.
  */
-export function ComfyUIWorkshop({ t, active = true }) {
+export function ComfyUIWorkshop({ t, active = true, chatSessionId }) {
     const tab = usePanelTab();
+    const activation = useWorkshopActivation(chatSessionId, 'comfyui');
     const [lightbox, setLightbox] = useState(null);
     const [connection, setConnection] = useState({ status: 'checking' });
     const [refreshKey, setRefreshKey] = useState(0);
@@ -3558,12 +3561,37 @@ export function ComfyUIWorkshop({ t, active = true }) {
         : connection.status === 'ok'
             ? t('connSummaryOk', { version: connection.version ?? 'unknown', ms: connection.latencyMs ?? 0 })
             : t('connSummaryFail', { message: connection.message ?? '' });
+    const activationLabel = activation.phase === 'error'
+        ? translate('workshop.chat.failed')
+        : activation.phase === 'ready' && !activation.available
+            ? translate('workshop.chat.unavailable')
+            : translate('workshop.chat.enable');
+    const activationTitle = activation.phase === 'error'
+        ? translate('workshop.chat.failed.title', { message: activation.error ?? '' })
+        : activation.phase === 'ready' && !activation.available
+            ? translate('workshop.chat.unavailable.title')
+            : activation.enabled
+                ? translate('workshop.chat.disable.title')
+                : translate('workshop.chat.enable.title');
     return h('div', { className: 'dsh-ws-comfy' },
         h('header', { className: 'dsh-ws-comfy-head' },
             h('span', { 'aria-hidden': true, className: 'dsh-ws-comfy-mark' }, h(ComfyUIIcon)),
             h('span', { className: 'dsh-ws-comfy-title' }, t('panelTitle')),
             h('span', { className: 'dsh-ws-comfy-spacer' }),
             h('span', { className: 'dsh-ws-comfy-conn', 'data-status': connection.status, title: statusText }, statusText),
+            h('button', {
+                'aria-busy': activation.busy || activation.phase === 'loading',
+                'aria-checked': activation.enabled,
+                className: 'dsh-ws-chat-toggle',
+                disabled: activation.phase !== 'ready' || !activation.available || activation.busy,
+                onClick: () => { void activation.toggle(); },
+                role: 'switch',
+                title: activationTitle,
+                type: 'button',
+            },
+            h('span', { 'aria-hidden': true, className: 'dsh-ws-chat-switch-track' },
+                h('span', { className: 'dsh-ws-chat-switch-thumb' })),
+            h('span', { className: 'dsh-ws-chat-toggle-label' }, activationLabel)),
             h('button', {
                 className: 'dsh-ws-text-button',
                 onClick: () => {

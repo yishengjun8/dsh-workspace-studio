@@ -21,6 +21,7 @@
     "client.permission-store.js",
     "client.settings.js",
     "client.studio.js",
-    "client.styles.js"
+    "client.styles.js",
+    "client.workshop-activation.js"
   ]
 }

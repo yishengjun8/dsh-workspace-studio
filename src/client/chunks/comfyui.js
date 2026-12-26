@@ -8,7 +8,7 @@ import { injectStyles } from '../components/comfyui/styles.js'
 
 injectStyles()
 
-export function ComfyUIDock({ active }) {
+export function ComfyUIDock({ active, chatSessionId }) {
   useLocaleText()
-  return h(ComfyUIWorkshop, { active, t: translateComfy })
+  return h(ComfyUIWorkshop, { active, chatSessionId, t: translateComfy })
 }
